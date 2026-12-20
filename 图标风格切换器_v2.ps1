@@ -281,8 +281,32 @@ public static class TxwNative {
     public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDPIAware();
 }
 '@
+}
+# 声明进程级 DPI 感知（Windows Vista+）：避免 125%/150%/200% 缩放下被系统位图拉伸导致文字发虚
+try { [void][TxwNative]::SetProcessDPIAware() } catch { }
+$script:DpiScale = 1.0
+try {
+    $dpiGraphics = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
+    $dpiX = [double]$dpiGraphics.DpiX
+    $dpiGraphics.Dispose()
+    if ($dpiX -ge 96 -and $dpiX -le 384) { $script:DpiScale = [Math]::Round($dpiX / 96.0, 2) }
+}
+catch { $script:DpiScale = 1.0 }
+if ($script:DpiScale -lt 1.0) { $script:DpiScale = 1.0 }
+function Get-DpiPx([double]$v) { return [int][Math]::Round($v * $script:DpiScale) }
+function New-DpiPoint([double]$x, [double]$y) { return (New-Object System.Drawing.Point((Get-DpiPx $x), (Get-DpiPx $y))) }
+function New-DpiSize([double]$w, [double]$h) {
+    $sw = Get-DpiPx $w; $sh = Get-DpiPx $h
+    if ($sw -lt 1) { $sw = 1 }
+    if ($sh -lt 1) { $sh = 1 }
+    return (New-Object System.Drawing.Size($sw, $sh))
+}
+function New-DpiPadding([double]$l, [double]$t, [double]$r, [double]$b) {
+    return (New-Object System.Windows.Forms.Padding((Get-DpiPx $l), (Get-DpiPx $t), (Get-DpiPx $r), (Get-DpiPx $b)))
 }
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
@@ -311,8 +335,8 @@ $script:PreviewCache = New-Object System.Collections.Specialized.OrderedDictiona
 $script:PreviewCacheMax = 16
 function Get-PreviewBitmap([string]$path, [int]$maxW, [int]$maxH) {
     if (-not $path -or -not (Test-Path -LiteralPath $path)) { return $null }
-    if ($maxW -lt 16) { $maxW = 404 }
-    if ($maxH -lt 16) { $maxH = 332 }
+    if ($maxW -lt 16) { $maxW = Get-DpiPx 404 }
+    if ($maxH -lt 16) { $maxH = Get-DpiPx 332 }
     $key = $path + '|' + $maxW + 'x' + $maxH
     if ($script:PreviewCache.Contains($key)) {
         $hit = $script:PreviewCache[$key]
@@ -471,10 +495,11 @@ function Add-CardBorder($panel, [int]$radius) {
             $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
             # 描边路径按面板尺寸缓存，画笔按状态全局复用，避免每次重绘都 new Pen / GraphicsPath
             if (-not $script:CardPens) {
+                $penW = [single][Math]::Max(1.0, $script:DpiScale)
                 $script:CardPens = @{
-                    normal  = New-Object System.Drawing.Pen($C_Border, 1)
-                    hover   = New-Object System.Drawing.Pen($C_BorderHover, 1)
-                    current = New-Object System.Drawing.Pen($C_AccentBorder, 1)
+                    normal  = New-Object System.Drawing.Pen($C_Border, $penW)
+                    hover   = New-Object System.Drawing.Pen($C_BorderHover, $penW)
+                    current = New-Object System.Drawing.Pen($C_AccentBorder, $penW)
                 }
             }
             $st = [string]$s.UiState
@@ -484,13 +509,14 @@ function Add-CardBorder($panel, [int]$radius) {
             if (([string]$s.BorderKey) -ne $key -or -not $s.BorderPath) {
                 $oldPath = $s.BorderPath
                 if ($oldPath) { try { $oldPath.Dispose() } catch { } }
-                $x1 = [single]$s.Width - 1.5; $y1 = [single]$s.Height - 1.5
-                $d = [single]($radius * 2 - 1)
+                $edge = [single](1.5 * $script:DpiScale)
+                $x1 = [single]$s.Width - $edge; $y1 = [single]$s.Height - $edge
+                $d = [single][Math]::Max(1.0, ($radius * 2 - $edge))
                 $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-                $path.AddArc(0.5, 0.5, $d, $d, 180, 90)
-                $path.AddArc($x1 - $d, 0.5, $d, $d, 270, 90)
+                $path.AddArc($edge, $edge, $d, $d, 180, 90)
+                $path.AddArc($x1 - $d, $edge, $d, $d, 270, 90)
                 $path.AddArc($x1 - $d, $y1 - $d, $d, $d, 0, 90)
-                $path.AddArc(0.5, $y1 - $d, $d, $d, 90, 90)
+                $path.AddArc($edge, $y1 - $d, $d, $d, 90, 90)
                 $path.CloseFigure()
                 $s.BorderPath = $path
                 $s.BorderKey = $key
@@ -540,14 +566,14 @@ function Set-ButtonStyle($b, [string]$kind) {
 function New-PillButton([string]$text, [int]$x, [int]$y, [int]$w, [int]$h, [string]$kind = 'ghost') {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = $text
-    $b.Location = New-Object System.Drawing.Point($x, $y)
-    $b.Size = New-Object System.Drawing.Size($w, $h)
+    $b.Location = New-DpiPoint $x $y
+    $b.Size = New-DpiSize $w $h
     $b.FlatStyle = 'Flat'
     $b.TabStop = $false
     $b.Cursor = [System.Windows.Forms.Cursors]::Hand
     $b.Font = Get-UIFont 9.5 ([System.Drawing.FontStyle]::Bold)
     Set-ButtonStyle $b $kind
-    Set-RoundRegion $b ([int]($h / 2))
+    Set-RoundRegion $b ([int]($b.Height / 2))
     return $b
 }
 
@@ -564,12 +590,15 @@ $script:Mode = 'icons'
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = '田曦薇 · 风格馆'
-$form.ClientSize = New-Object System.Drawing.Size(1260, 840)
-$form.MinimumSize = New-Object System.Drawing.Size(1120, 720)
+$form.ClientSize = New-DpiSize 1260 840
+$form.MinimumSize = New-DpiSize 1120 720
 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$fitH = [Math]::Min(840, [Math]::Max(700, $wa.Height - 50))
-$fitW = [Math]::Min(1260, [Math]::Max(1120, $wa.Width - 60))
-$form.ClientSize = New-Object System.Drawing.Size($fitW, $fitH)
+# 以 96 DPI 逻辑像素计算窗口尺寸，再统一乘以当前 DPI 缩放系数
+$waLogicalW = [double]$wa.Width / $script:DpiScale
+$waLogicalH = [double]$wa.Height / $script:DpiScale
+$fitH = [Math]::Min(840, [Math]::Max(700, $waLogicalH - 50))
+$fitW = [Math]::Min(1260, [Math]::Max(1120, $waLogicalW - 60))
+$form.ClientSize = New-DpiSize $fitW $fitH
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $C_Page
 $form.ForeColor = $C_Text
@@ -582,13 +611,14 @@ if (Test-Path -LiteralPath $appIcoPath) { try { $form.Icon = New-Object System.D
 # ---------- 头部（工具栏：左侧模式切换 / 右侧搜索与工具；应用名称只在窗口标题栏显示） ----------
 $header = New-Object System.Windows.Forms.Panel
 $header.Dock = 'Top'
-$header.Height = 112
+$header.Height = Get-DpiPx 112
 $header.BackColor = [System.Drawing.Color]::FromArgb(255, 252, 250)
-$hbmp = New-Object System.Drawing.Bitmap(1260, 112)
+$hbW = Get-DpiPx 1260; $hbH = $header.Height
+$hbmp = New-Object System.Drawing.Bitmap($hbW, $hbH)
 $hg = [System.Drawing.Graphics]::FromImage($hbmp)
 try {
     $hg.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $hrect = New-Object System.Drawing.Rectangle(0, 0, 1260, 112)
+    $hrect = New-Object System.Drawing.Rectangle(0, 0, $hbW, $hbH)
     $hbrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush($hrect, [System.Drawing.Color]::FromArgb(255, 253, 251), [System.Drawing.Color]::FromArgb(255, 244, 246), [System.Drawing.Drawing2D.LinearGradientMode]::Horizontal)
     $hg.FillRectangle($hbrush, $hrect)
     $hbrush.Dispose()
@@ -600,10 +630,10 @@ $form.Controls.Add($header)
 
 # 模式切换：合并为一个胶囊分段控件，左对齐（与下方分类标签左缘对齐）
 $segPanel = New-Object System.Windows.Forms.Panel
-$segPanel.Location = New-Object System.Drawing.Point(24, 14)
-$segPanel.Size = New-Object System.Drawing.Size(162, 36)
+$segPanel.Location = New-DpiPoint 24 14
+$segPanel.Size = New-DpiSize 162 36
 $segPanel.BackColor = $C_BeigeSoft
-Set-RoundRegion $segPanel 18
+Set-RoundRegion $segPanel (Get-DpiPx 18)
 $header.Controls.Add($segPanel)
 
 $btnModeIcons = New-PillButton '图标' 3 3 76 30 'primary'
@@ -614,23 +644,23 @@ $segPanel.Controls.AddRange(@($btnModeIcons, $btnModeWall))
 
 # 右侧工具组：搜索框 + 随机 + 壁纸库 / 图标包（统一 8px 间距，右缘对齐 24px 安全边距）
 $searchBox = New-Object System.Windows.Forms.Panel
-$searchBox.Location = New-Object System.Drawing.Point(780, 16)
-$searchBox.Size = New-Object System.Drawing.Size(240, 32)
+$searchBox.Location = New-DpiPoint 780 16
+$searchBox.Size = New-DpiSize 240 32
 $searchBox.BackColor = $C_SearchBorder
 $searchBox.Anchor = 'Top, Right'
-Set-RoundRegion $searchBox 16
+Set-RoundRegion $searchBox (Get-DpiPx 16)
 $header.Controls.Add($searchBox)
 
 $searchInner = New-Object System.Windows.Forms.Panel
-$searchInner.Location = New-Object System.Drawing.Point(1, 1)
-$searchInner.Size = New-Object System.Drawing.Size(238, 30)
+$searchInner.Location = New-DpiPoint 1 1
+$searchInner.Size = New-DpiSize 238 30
 $searchInner.BackColor = $C_Surface
-Set-RoundRegion $searchInner 15
+Set-RoundRegion $searchInner (Get-DpiPx 15)
 $searchBox.Controls.Add($searchInner)
 
 $searchIcon = New-Object System.Windows.Forms.PictureBox
-$searchIcon.Location = New-Object System.Drawing.Point(11, 7)
-$searchIcon.Size = New-Object System.Drawing.Size(16, 16)
+$searchIcon.Location = New-DpiPoint 11 7
+$searchIcon.Size = New-DpiSize 16 16
 $searchIcon.BackColor = [System.Drawing.Color]::Transparent
 $searchIcon.SizeMode = [System.Windows.Forms.PictureBoxSizeMode]::Zoom
 $si = Load-Bitmap (Join-Path $Root 'ui_icons\search.png')
@@ -638,8 +668,8 @@ if ($si) { $searchIcon.Image = $si }
 $searchInner.Controls.Add($searchIcon)
 
 $txtSearch = New-Object System.Windows.Forms.TextBox
-$txtSearch.Location = New-Object System.Drawing.Point(33, 4)
-$txtSearch.Size = New-Object System.Drawing.Size(172, 22)
+$txtSearch.Location = New-DpiPoint 33 4
+$txtSearch.Size = New-DpiSize 172 22
 $txtSearch.BackColor = $C_Surface
 $txtSearch.ForeColor = $C_Text
 $txtSearch.BorderStyle = 'None'
@@ -648,8 +678,8 @@ $searchInner.Controls.Add($txtSearch)
 
 $btnClearSearch = New-Object System.Windows.Forms.Button
 $btnClearSearch.Text = '×'
-$btnClearSearch.Location = New-Object System.Drawing.Point(210, 5)
-$btnClearSearch.Size = New-Object System.Drawing.Size(20, 20)
+$btnClearSearch.Location = New-DpiPoint 210 5
+$btnClearSearch.Size = New-DpiSize 20 20
 $btnClearSearch.FlatStyle = 'Flat'
 $btnClearSearch.TabStop = $false
 $btnClearSearch.Cursor = [System.Windows.Forms.Cursors]::Hand
@@ -660,7 +690,7 @@ $btnClearSearch.FlatAppearance.BorderSize = 0
 $btnClearSearch.FlatAppearance.MouseOverBackColor = $C_AccentSoft
 $btnClearSearch.FlatAppearance.MouseDownBackColor = $C_AccentHov
 $btnClearSearch.Visible = $false
-Set-RoundRegion $btnClearSearch 10
+Set-RoundRegion $btnClearSearch (Get-DpiPx 10)
 $searchInner.Controls.Add($btnClearSearch)
 
 $script:PhText = '搜索图标 / 壁纸…'
@@ -708,16 +738,16 @@ $tip.SetToolTip($txtSearch, '搜索图标、风格、妆容或壁纸标题（Ctr
 $tip.SetToolTip($btnClearSearch, '清空搜索（Esc）')
 
 $tabs = New-Object System.Windows.Forms.FlowLayoutPanel
-$tabs.Location = New-Object System.Drawing.Point(24, 74)
-$tabs.Size = New-Object System.Drawing.Size(1212, 30)
+$tabs.Location = New-DpiPoint 24 74
+$tabs.Size = New-DpiSize 1212 30
 $tabs.BackColor = [System.Drawing.Color]::Transparent
 $tabs.WrapContents = $false
 $tabs.Anchor = 'Top, Left, Right'
 $header.Controls.Add($tabs)
 
 $wallTabs = New-Object System.Windows.Forms.FlowLayoutPanel
-$wallTabs.Location = New-Object System.Drawing.Point(24, 74)
-$wallTabs.Size = New-Object System.Drawing.Size(1212, 30)
+$wallTabs.Location = New-DpiPoint 24 74
+$wallTabs.Size = New-DpiSize 1212 30
 $wallTabs.BackColor = [System.Drawing.Color]::Transparent
 $wallTabs.WrapContents = $false
 $wallTabs.Anchor = 'Top, Left, Right'
@@ -726,25 +756,25 @@ $header.Controls.Add($wallTabs)
 
 $headerLine = New-Object System.Windows.Forms.Panel
 $headerLine.Dock = 'Bottom'
-$headerLine.Height = 1
+$headerLine.Height = Get-DpiPx 1
 $headerLine.BackColor = $C_Border
 $header.Controls.Add($headerLine)
 
 # ---------- 内容区 + 底栏 ----------
 $statusBar = New-Object System.Windows.Forms.Panel
 $statusBar.Dock = 'Bottom'
-$statusBar.Height = 34
+$statusBar.Height = Get-DpiPx 34
 $statusBar.BackColor = [System.Drawing.Color]::FromArgb(255, 252, 250)
 $form.Controls.Add($statusBar)
 $statusLine = New-Object System.Windows.Forms.Panel
 $statusLine.Dock = 'Top'
-$statusLine.Height = 1
+$statusLine.Height = Get-DpiPx 1
 $statusLine.BackColor = $C_Border
 $statusBar.Controls.Add($statusLine)
 
 $status = New-Object System.Windows.Forms.Label
-$status.Location = New-Object System.Drawing.Point(20, 8)
-$status.Size = New-Object System.Drawing.Size(900, 20)
+$status.Location = New-DpiPoint 20 8
+$status.Size = New-DpiSize 740 20
 $status.BackColor = [System.Drawing.Color]::Transparent
 $status.ForeColor = $C_Green
 $status.Font = Get-UIFont 9
@@ -752,13 +782,29 @@ $status.TextAlign = 'MiddleLeft'
 $status.AutoEllipsis = $true
 $statusBar.Controls.Add($status)
 
+# 底部常驻「素材声明」入口：随时可查看壁纸库版权与个人使用边界
+$lblNotice = New-Object System.Windows.Forms.Label
+$lblNotice.Text = '素材声明'
+$lblNotice.AutoSize = $true
+$lblNotice.BackColor = [System.Drawing.Color]::Transparent
+$lblNotice.ForeColor = $C_Accent
+$lblNotice.Font = Get-UIFont 8.5 ([System.Drawing.FontStyle]::Bold)
+$lblNotice.TextAlign = 'MiddleRight'
+$lblNotice.Anchor = 'Top, Right'
+$lblNotice.Location = New-DpiPoint 950 10
+$lblNotice.Cursor = [System.Windows.Forms.Cursors]::Hand
+$tip.SetToolTip($lblNotice, '查看壁纸库版权声明与个人使用须知')
+$statusBar.Controls.Add($lblNotice)
+
 $lblCount = New-Object System.Windows.Forms.Label
 $lblCount.ForeColor = $C_Accent
 $lblCount.Font = Get-UIFont 8.5 ([System.Drawing.FontStyle]::Bold)
-$lblCount.AutoSize = $true
+$lblCount.AutoSize = $false
+$lblCount.TextAlign = 'MiddleRight'
 $lblCount.BackColor = [System.Drawing.Color]::Transparent
 $lblCount.Anchor = 'Top, Right'
-$lblCount.Location = New-Object System.Drawing.Point(1120, 9)
+$lblCount.Location = New-DpiPoint 1020 8
+$lblCount.Size = New-DpiSize 220 20
 $statusBar.Controls.Add($lblCount)
 
 $content = New-Object System.Windows.Forms.FlowLayoutPanel
@@ -767,7 +813,7 @@ $content.BackColor = $C_Page
 $content.AutoScroll = $true
 $content.WrapContents = $true
 $content.FlowDirection = 'LeftToRight'
-$content.Padding = New-Object System.Windows.Forms.Padding(30, 12, 8, 14)
+$content.Padding = New-DpiPadding 30 12 8 14
 $form.Controls.Add($content)
 Set-DoubleBuffered $content
 
@@ -780,23 +826,23 @@ Set-DoubleBuffered $wallPanel
 
 # 空状态卡片（白色圆角卡片 + 玫瑰色短横线 + 标题 + 提示），叠在内容区上方居中
 $emptyPanel = New-Object System.Windows.Forms.Panel
-$emptyPanel.Size = New-Object System.Drawing.Size(440, 112)
+$emptyPanel.Size = New-DpiSize 440 112
 $emptyPanel.BackColor = $C_Surface
 $emptyPanel.Visible = $false
-Set-RoundRegion $emptyPanel 20
-Add-CardBorder $emptyPanel 20
+Set-RoundRegion $emptyPanel (Get-DpiPx 20)
+Add-CardBorder $emptyPanel (Get-DpiPx 20)
 $form.Controls.Add($emptyPanel)
 
 $emptyMark = New-Object System.Windows.Forms.Panel
-$emptyMark.Size = New-Object System.Drawing.Size(36, 4)
-$emptyMark.Location = New-Object System.Drawing.Point(202, 16)
+$emptyMark.Size = New-DpiSize 36 4
+$emptyMark.Location = New-DpiPoint 202 16
 $emptyMark.BackColor = $C_Accent
-Set-RoundRegion $emptyMark 2
+Set-RoundRegion $emptyMark (Get-DpiPx 2)
 $emptyPanel.Controls.Add($emptyMark)
 
 $lblEmptyTitle = New-Object System.Windows.Forms.Label
-$lblEmptyTitle.Location = New-Object System.Drawing.Point(16, 30)
-$lblEmptyTitle.Size = New-Object System.Drawing.Size(408, 30)
+$lblEmptyTitle.Location = New-DpiPoint 16 30
+$lblEmptyTitle.Size = New-DpiSize 408 30
 $lblEmptyTitle.TextAlign = 'MiddleCenter'
 $lblEmptyTitle.Font = Get-UIFont 11 ([System.Drawing.FontStyle]::Bold)
 $lblEmptyTitle.ForeColor = $C_Text
@@ -804,8 +850,8 @@ $lblEmptyTitle.BackColor = [System.Drawing.Color]::Transparent
 $emptyPanel.Controls.Add($lblEmptyTitle)
 
 $lblEmptyHint = New-Object System.Windows.Forms.Label
-$lblEmptyHint.Location = New-Object System.Drawing.Point(16, 64)
-$lblEmptyHint.Size = New-Object System.Drawing.Size(408, 22)
+$lblEmptyHint.Location = New-DpiPoint 16 64
+$lblEmptyHint.Size = New-DpiSize 408 22
 $lblEmptyHint.TextAlign = 'MiddleCenter'
 $lblEmptyHint.Font = Get-UIFont 9
 $lblEmptyHint.ForeColor = $C_Muted
@@ -813,17 +859,20 @@ $lblEmptyHint.BackColor = [System.Drawing.Color]::Transparent
 $emptyPanel.Controls.Add($lblEmptyHint)
 
 function Set-EmptyStatePos {
+    $minArea = Get-DpiPx 200
+    $gap = Get-DpiPx 150
+    $edge = Get-DpiPx 8
     if ($script:Mode -eq 'wall') {
-        $areaW = [Math]::Max(200, $wallLeft.Width)
+        $areaW = [Math]::Max($minArea, $wallLeft.Width)
         $x = $wallPanel.Left + [int](($areaW - $emptyPanel.Width) / 2)
-        $y = $wallPanel.Top + 150
+        $y = $wallPanel.Top + $gap
     }
     else {
-        $areaW = [Math]::Max(200, $content.Width)
+        $areaW = [Math]::Max($minArea, $content.Width)
         $x = $content.Left + [int](($areaW - $emptyPanel.Width) / 2)
-        $y = $content.Top + 150
+        $y = $content.Top + $gap
     }
-    if ($x -lt 8) { $x = 8 }
+    if ($x -lt $edge) { $x = $edge }
     $emptyPanel.Location = New-Object System.Drawing.Point($x, $y)
 }
 function Show-EmptyState([string]$title, [string]$hint = '') {
@@ -843,17 +892,19 @@ function New-FilterTab($parent, [string]$text, [string]$id) {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = $text
     $b.Tag = $id
-    $b.Height = 30
-    $tw = [System.Windows.Forms.TextRenderer]::MeasureText($text, $script:TabFont).Width + 26
-    if ($tw -lt 56) { $tw = 56 }
+    $b.Height = Get-DpiPx 30
+    # 字号以 pt 保持，MeasureText 已按当前 DPI 返回物理像素，因此只缩放内边距与最小宽度
+    $tw = [System.Windows.Forms.TextRenderer]::MeasureText($text, $script:TabFont).Width + (Get-DpiPx 26)
+    $minTw = Get-DpiPx 56
+    if ($tw -lt $minTw) { $tw = $minTw }
     $b.Width = $tw
-    $b.Margin = New-Object System.Windows.Forms.Padding(0, 0, 7, 0)
+    $b.Margin = New-DpiPadding 0 0 7 0
     $b.FlatStyle = 'Flat'
     $b.TabStop = $false
     $b.Cursor = [System.Windows.Forms.Cursors]::Hand
     $b.Font = $script:TabFont
     Set-ButtonStyle $b 'tab'
-    Set-RoundRegion $b 15
+    Set-RoundRegion $b ([int]($b.Height / 2))
     $parent.Controls.Add($b)
     return $b
 }
@@ -956,33 +1007,33 @@ function Update-Filter {
 }
 
 function New-ThemeCard([string]$id, [string]$name, [string]$subText, [string]$cat, [string]$catName, [string]$previewPath) {
-    $cardW = 220; $cardH = 250
+    $cardW = Get-DpiPx 220; $cardH = Get-DpiPx 250
     $panel = New-Object System.Windows.Forms.Panel
     $panel.Size = New-Object System.Drawing.Size($cardW, $cardH)
-    $panel.Margin = New-Object System.Windows.Forms.Padding(7)
+    $panel.Margin = New-DpiPadding 7 7 7 7
     $panel.BackColor = $C_Surface
     $panel.Cursor = [System.Windows.Forms.Cursors]::Hand
     $panel.Tag = $id
-    Set-RoundRegion $panel 18
-    Add-CardBorder $panel 18
+    Set-RoundRegion $panel (Get-DpiPx 18)
+    Add-CardBorder $panel (Get-DpiPx 18)
     $panel | Add-Member -MemberType NoteProperty -Name NameLabel -Value $null -Force
 
     $pic = New-Object System.Windows.Forms.PictureBox
-    $pic.Size = New-Object System.Drawing.Size(192, 192)
-    $pic.Location = New-Object System.Drawing.Point(14, 12)
+    $pic.Size = New-DpiSize 192 192
+    $pic.Location = New-DpiPoint 14 12
     $pic.SizeMode = 'Zoom'
     $pic.BackColor = $C_ImageBg
     $pic.Cursor = [System.Windows.Forms.Cursors]::Hand
     $pic.Tag = $id
-    Set-RoundRegion $pic 15
+    Set-RoundRegion $pic (Get-DpiPx 15)
     $img = Load-Bitmap ([System.IO.Path]::GetFullPath((Join-Path $PacksRoot $previewPath)))
     if ($img) { $pic.Image = $img }
     $panel.Controls.Add($pic)
 
     $lblName = New-Object System.Windows.Forms.Label
     $lblName.Text = $name
-    $lblName.Location = New-Object System.Drawing.Point(14, 212)
-    $lblName.Size = New-Object System.Drawing.Size(192, 22)
+    $lblName.Location = New-DpiPoint 14 212
+    $lblName.Size = New-DpiSize 192 22
     $lblName.Font = Get-UIFont 10 ([System.Drawing.FontStyle]::Bold)
     $lblName.ForeColor = $C_Text
     $lblName.BackColor = [System.Drawing.Color]::Transparent
@@ -994,8 +1045,8 @@ function New-ThemeCard([string]$id, [string]$name, [string]$subText, [string]$ca
 
     $lblSub = New-Object System.Windows.Forms.Label
     $lblSub.Text = $subText
-    $lblSub.Location = New-Object System.Drawing.Point(14, 233)
-    $lblSub.Size = New-Object System.Drawing.Size(192, 16)
+    $lblSub.Location = New-DpiPoint 14 233
+    $lblSub.Size = New-DpiSize 192 16
     $lblSub.Font = Get-UIFont 8
     $lblSub.ForeColor = $C_Muted
     $lblSub.BackColor = [System.Drawing.Color]::Transparent
@@ -1011,23 +1062,23 @@ function New-ThemeCard([string]$id, [string]$name, [string]$subText, [string]$ca
     $badge = New-Object System.Windows.Forms.Label
     if ($id -ne $DefaultStyle) {
         $badge.Text = '使用中'
-        $badge.Size = New-Object System.Drawing.Size(54, 20)
+        $badge.Size = New-DpiSize 54 20
         $badge.BackColor = $C_Accent
         $badge.ForeColor = [System.Drawing.Color]::White
         $badge.Visible = ($id -eq $script:CurrentId)
     }
     else {
         $badge.Text = '系统'
-        $badge.Size = New-Object System.Drawing.Size(40, 20)
+        $badge.Size = New-DpiSize 40 20
         $badge.BackColor = $C_GrayBadge
         $badge.ForeColor = [System.Drawing.Color]::White
     }
-    $badge.Location = New-Object System.Drawing.Point(8, 8)
+    $badge.Location = New-DpiPoint 8 8
     $badge.Font = Get-UIFont 8 ([System.Drawing.FontStyle]::Bold)
     $badge.TextAlign = 'MiddleCenter'
     $badge.Cursor = [System.Windows.Forms.Cursors]::Hand
     $badge.Tag = $id
-    Set-RoundRegion $badge 10
+    Set-RoundRegion $badge (Get-DpiPx 10)
     $pic.Controls.Add($badge)
 
     $enterHandler = {
@@ -1088,8 +1139,8 @@ $script:WallCards = New-Object System.Collections.ArrayList
 $script:WallTitleOverrides = @{}
 
 $wallLeft = New-Object System.Windows.Forms.Panel
-$wallLeft.Location = New-Object System.Drawing.Point(0, 0)
-$wallLeft.Size = New-Object System.Drawing.Size(758, 640)
+$wallLeft.Location = New-DpiPoint 0 0
+$wallLeft.Size = New-DpiSize 758 640
 $wallLeft.BackColor = $C_Page
 $wallPanel.Controls.Add($wallLeft)
 
@@ -1099,24 +1150,24 @@ $wallGrid.AutoScroll = $true
 $wallGrid.WrapContents = $true
 $wallGrid.FlowDirection = 'LeftToRight'
 $wallGrid.BackColor = $C_Page
-$wallGrid.Padding = New-Object System.Windows.Forms.Padding(16, 10, 0, 10)
+$wallGrid.Padding = New-DpiPadding 16 10 0 10
 $wallLeft.Controls.Add($wallGrid)
 Set-DoubleBuffered $wallGrid
 
 $wallRight = New-Object System.Windows.Forms.Panel
-$wallRight.Location = New-Object System.Drawing.Point(758, 0)
-$wallRight.Size = New-Object System.Drawing.Size(502, 640)
+$wallRight.Location = New-DpiPoint 758 0
+$wallRight.Size = New-DpiSize 502 640
 $wallRight.BackColor = $C_Surface
 $wallPanel.Controls.Add($wallRight)
 
 $wallActions = New-Object System.Windows.Forms.Panel
 $wallActions.Dock = 'Bottom'
-$wallActions.Height = 152
+$wallActions.Height = Get-DpiPx 152
 $wallActions.BackColor = [System.Drawing.Color]::FromArgb(252, 247, 245)
 $wallRight.Controls.Add($wallActions)
 $wallActLine = New-Object System.Windows.Forms.Panel
 $wallActLine.Dock = 'Top'
-$wallActLine.Height = 1
+$wallActLine.Height = Get-DpiPx 1
 $wallActLine.BackColor = $C_Border
 $wallActions.Controls.Add($wallActLine)
 
@@ -1128,12 +1179,12 @@ $wallRight.Controls.Add($wallInfo)
 $wallInfo.BringToFront()
 
 $wallPreview = New-Object System.Windows.Forms.PictureBox
-$wallPreview.Location = New-Object System.Drawing.Point(24, 20)
-$wallPreview.Size = New-Object System.Drawing.Size(404, 300)
+$wallPreview.Location = New-DpiPoint 24 20
+$wallPreview.Size = New-DpiSize 404 300
 $wallPreview.SizeMode = 'Zoom'
 $wallPreview.BackColor = $C_ImageBg
 $wallPreview.Cursor = [System.Windows.Forms.Cursors]::Hand
-Set-RoundRegion $wallPreview 16
+Set-RoundRegion $wallPreview (Get-DpiPx 16)
 try { $wallPreview | Add-Member -MemberType NoteProperty -Name PaintPath -Value $null -Force } catch { }
 try { $wallPreview | Add-Member -MemberType NoteProperty -Name PaintKey -Value '' -Force } catch { }
 $wallPreview.Add_Paint({
@@ -1141,18 +1192,20 @@ $wallPreview.Add_Paint({
         try {
             $g = $e.Graphics
             $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-            if (-not $script:PreviewPen) { $script:PreviewPen = New-Object System.Drawing.Pen($C_Border, 1) }
+            if (-not $script:PreviewPen) { $script:PreviewPen = New-Object System.Drawing.Pen($C_Border, [single][Math]::Max(1.0, $script:DpiScale)) }
             $key = ('{0}x{1}' -f $s.Width, $s.Height)
             if (([string]$s.PaintKey) -ne $key -or -not $s.PaintPath) {
                 $oldPath = $s.PaintPath
                 if ($oldPath) { try { $oldPath.Dispose() } catch { } }
-                $x1 = [single]$s.Width - 1.5; $y1 = [single]$s.Height - 1.5
-                $d = [single]31
+                $edge = [single](1.5 * $script:DpiScale)
+                $half = [single](0.5 * $script:DpiScale)
+                $x1 = [single]$s.Width - $edge; $y1 = [single]$s.Height - $edge
+                $d = [single](31 * $script:DpiScale)
                 $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-                $path.AddArc(0.5, 0.5, $d, $d, 180, 90)
-                $path.AddArc($x1 - $d, 0.5, $d, $d, 270, 90)
+                $path.AddArc($half, $half, $d, $d, 180, 90)
+                $path.AddArc($x1 - $d, $half, $d, $d, 270, 90)
                 $path.AddArc($x1 - $d, $y1 - $d, $d, $d, 0, 90)
-                $path.AddArc(0.5, $y1 - $d, $d, $d, 90, 90)
+                $path.AddArc($half, $y1 - $d, $d, $d, 90, 90)
                 $path.CloseFigure()
                 $s.PaintPath = $path
                 $s.PaintKey = $key
@@ -1165,8 +1218,8 @@ $wallInfo.Controls.Add($wallPreview)
 try { $tip.SetToolTip($wallPreview, '单击查看原图') } catch { }
 
 $lblWallTitle = New-Object System.Windows.Forms.Label
-$lblWallTitle.Location = New-Object System.Drawing.Point(24, 332)
-$lblWallTitle.Size = New-Object System.Drawing.Size(404, 30)
+$lblWallTitle.Location = New-DpiPoint 24 332
+$lblWallTitle.Size = New-DpiSize 404 30
 $lblWallTitle.Font = Get-UIFont 12 ([System.Drawing.FontStyle]::Bold)
 $lblWallTitle.ForeColor = $C_Text
 $lblWallTitle.AutoEllipsis = $true
@@ -1174,8 +1227,8 @@ $lblWallTitle.BackColor = [System.Drawing.Color]::Transparent
 $wallInfo.Controls.Add($lblWallTitle)
 
 $lblWallMeta = New-Object System.Windows.Forms.Label
-$lblWallMeta.Location = New-Object System.Drawing.Point(24, 364)
-$lblWallMeta.Size = New-Object System.Drawing.Size(404, 22)
+$lblWallMeta.Location = New-DpiPoint 24 364
+$lblWallMeta.Size = New-DpiSize 404 22
 $lblWallMeta.Font = Get-UIFont 9
 $lblWallMeta.ForeColor = $C_SubText
 $lblWallMeta.AutoEllipsis = $true
@@ -1183,8 +1236,8 @@ $lblWallMeta.BackColor = [System.Drawing.Color]::Transparent
 $wallInfo.Controls.Add($lblWallMeta)
 
 $lblWallSrc = New-Object System.Windows.Forms.Label
-$lblWallSrc.Location = New-Object System.Drawing.Point(24, 386)
-$lblWallSrc.Size = New-Object System.Drawing.Size(404, 20)
+$lblWallSrc.Location = New-DpiPoint 24 386
+$lblWallSrc.Size = New-DpiSize 404 20
 $lblWallSrc.Font = Get-UIFont 8.5
 $lblWallSrc.ForeColor = $C_Muted
 $lblWallSrc.AutoEllipsis = $true
@@ -1193,8 +1246,8 @@ $wallInfo.Controls.Add($lblWallSrc)
 
 $lblWallHint = New-Object System.Windows.Forms.Label
 $lblWallHint.Text = '单击左侧封面选套图 · ← → 切换单张 · 单击大图看原图'
-$lblWallHint.Location = New-Object System.Drawing.Point(24, 408)
-$lblWallHint.Size = New-Object System.Drawing.Size(404, 20)
+$lblWallHint.Location = New-DpiPoint 24 408
+$lblWallHint.Size = New-DpiSize 404 20
 $lblWallHint.Font = Get-UIFont 8
 $lblWallHint.ForeColor = $C_Muted
 $lblWallHint.BackColor = [System.Drawing.Color]::Transparent
@@ -1213,8 +1266,8 @@ $wallInfo.Controls.Add($lblWallNow)
 $btnPrevImg = New-PillButton '◀ 上一张' 24 432 104 32 'soft'
 $btnNextImg = New-PillButton '下一张 ▶' 324 432 104 32 'soft'
 $lblImgIdx = New-Object System.Windows.Forms.Label
-$lblImgIdx.Location = New-Object System.Drawing.Point(128, 432)
-$lblImgIdx.Size = New-Object System.Drawing.Size(196, 32)
+$lblImgIdx.Location = New-DpiPoint 128 432
+$lblImgIdx.Size = New-DpiSize 196 32
 $lblImgIdx.TextAlign = 'MiddleCenter'
 $lblImgIdx.Font = Get-UIFont 9.5 ([System.Drawing.FontStyle]::Bold)
 $lblImgIdx.ForeColor = $C_SubText
@@ -1330,8 +1383,8 @@ function Update-WallUsageBadges {
         $pref = (((Join-Path $WallpaperLib $c.Dir) -replace '/', '\')).TrimEnd('\') + '\'
         $isD = ($d -and $d.StartsWith($pref, [System.StringComparison]::OrdinalIgnoreCase))
         $isL = ($l -and $l.StartsWith($pref, [System.StringComparison]::OrdinalIgnoreCase))
-        $txt = ''; $w = 36
-        if ($isD -and $isL) { $txt = '桌面+锁屏'; $w = 58 }
+        $txt = ''; $w = Get-DpiPx 36
+        if ($isD -and $isL) { $txt = '桌面+锁屏'; $w = Get-DpiPx 58 }
         elseif ($isD) { $txt = '桌面' }
         elseif ($isL) { $txt = '锁屏' }
         if ($txt) {
@@ -1341,7 +1394,7 @@ function Update-WallUsageBadges {
         $vis = [bool]($isD -or $isL)
         if ($c.UsageBadge.Visible -ne $vis) {
             $c.UsageBadge.Visible = $vis
-            if ($vis) { Set-RoundRegion $c.UsageBadge 9 }
+            if ($vis) { Set-RoundRegion $c.UsageBadge (Get-DpiPx 9) }
         }
     }
 }
@@ -1357,7 +1410,7 @@ function Update-WallNowPill {
         elseif ($isL) { $t = '✓ 正在用作锁屏壁纸' }
     }
     if ($t) { $lblWallNow.Text = $t }
-    $lblWallNow.Visible = [bool]($t -and ($wallPanel.ClientSize.Height -ge 600))
+    $lblWallNow.Visible = [bool]($t -and ($wallPanel.ClientSize.Height -ge (Get-DpiPx 600)))
 }
 
 function Update-WallStatus([string]$notice = '') {
@@ -1386,7 +1439,8 @@ function Update-WallActions {
     $btnWallRandom.Visible = $true
     if ($cat -eq 'P') { $btnWallRandom.Text = '随机一张设为锁屏' } else { $btnWallRandom.Text = '随机一张设为桌面' }
     $btnOpenSetFolder.Visible = $true
-    try { if ($wallActions.Height -ne 152) { $wallActions.Height = 152 } } catch { }
+    $actH = Get-DpiPx 152
+    try { if ($wallActions.Height -ne $actH) { $wallActions.Height = $actH } } catch { }
     try { Set-WallLayout } catch { }
 }
 
@@ -1572,24 +1626,24 @@ function Get-WallShortTitle($m) {
 }
 
 function New-WallCard($m) {
-    $cw = 132; $ch = 170
+    $cw = Get-DpiPx 132; $ch = Get-DpiPx 170
     $p = New-Object System.Windows.Forms.Panel
     $p.Size = New-Object System.Drawing.Size($cw, $ch)
-    $p.Margin = New-Object System.Windows.Forms.Padding(4)
+    $p.Margin = New-DpiPadding 4 4 4 4
     $p.BackColor = $C_Surface
     $p.Cursor = [System.Windows.Forms.Cursors]::Hand
     $p.Tag = $m.Id
-    Set-RoundRegion $p 14
-    Add-CardBorder $p 14
+    Set-RoundRegion $p (Get-DpiPx 14)
+    Add-CardBorder $p (Get-DpiPx 14)
 
     $pic = New-Object System.Windows.Forms.PictureBox
-    $pic.Size = New-Object System.Drawing.Size(118, 118)
-    $pic.Location = New-Object System.Drawing.Point(7, 7)
+    $pic.Size = New-DpiSize 118 118
+    $pic.Location = New-DpiPoint 7 7
     $pic.SizeMode = 'Zoom'
     $pic.BackColor = $C_ImageBg
     $pic.Cursor = [System.Windows.Forms.Cursors]::Hand
     $pic.Tag = $m.Id
-    Set-RoundRegion $pic 12
+    Set-RoundRegion $pic (Get-DpiPx 12)
     $thumb = Join-Path $WallpaperLib ('00_总览\thumbs\' + $m.Id + '.jpg')
     if (-not (Test-Path -LiteralPath $thumb)) { $thumb = Join-Path $WallpaperLib ('00_总览\covers\' + $m.Id + '.jpg') }
     $img = Load-Bitmap $thumb
@@ -1598,21 +1652,21 @@ function New-WallCard($m) {
 
     $badge = New-Object System.Windows.Forms.Label
     $badge.Text = ($m.Count.ToString() + '张')
-    $badge.Size = New-Object System.Drawing.Size(42, 18)
-    $badge.Location = New-Object System.Drawing.Point(70, 6)
+    $badge.Size = New-DpiSize 42 18
+    $badge.Location = New-DpiPoint 70 6
     $badge.BackColor = $C_AccentSoft
     $badge.ForeColor = $C_AccentDark
     $badge.Font = Get-UIFont 7.5 ([System.Drawing.FontStyle]::Bold)
     $badge.TextAlign = 'MiddleCenter'
     $badge.Cursor = [System.Windows.Forms.Cursors]::Hand
     $badge.Tag = $m.Id
-    Set-RoundRegion $badge 9
+    Set-RoundRegion $badge (Get-DpiPx 9)
     $pic.Controls.Add($badge)
 
     $badgeUse = New-Object System.Windows.Forms.Label
     $badgeUse.Text = ''
-    $badgeUse.Size = New-Object System.Drawing.Size(36, 18)
-    $badgeUse.Location = New-Object System.Drawing.Point(6, 6)
+    $badgeUse.Size = New-DpiSize 36 18
+    $badgeUse.Location = New-DpiPoint 6 6
     $badgeUse.BackColor = $C_Green
     $badgeUse.ForeColor = [System.Drawing.Color]::White
     $badgeUse.Font = Get-UIFont 7.5 ([System.Drawing.FontStyle]::Bold)
@@ -1620,14 +1674,14 @@ function New-WallCard($m) {
     $badgeUse.Visible = $false
     $badgeUse.Cursor = [System.Windows.Forms.Cursors]::Hand
     $badgeUse.Tag = $m.Id
-    Set-RoundRegion $badgeUse 9
+    Set-RoundRegion $badgeUse (Get-DpiPx 9)
     $pic.Controls.Add($badgeUse)
     try { $tip.SetToolTip($pic, ('点击查看：' + (Get-WallShortTitle $m))) } catch { }
 
     $lbl = New-Object System.Windows.Forms.Label
     $lbl.Text = (Get-WallShortTitle $m)
-    $lbl.Location = New-Object System.Drawing.Point(8, 128)
-    $lbl.Size = New-Object System.Drawing.Size(116, 18)
+    $lbl.Location = New-DpiPoint 8 128
+    $lbl.Size = New-DpiSize 116 18
     $lbl.Font = Get-UIFont 8.5 ([System.Drawing.FontStyle]::Bold)
     $lbl.ForeColor = $C_Text
     $lbl.BackColor = [System.Drawing.Color]::Transparent
@@ -1639,8 +1693,8 @@ function New-WallCard($m) {
 
     $sub = New-Object System.Windows.Forms.Label
     $sub.Text = $m.CatName
-    $sub.Location = New-Object System.Drawing.Point(8, 147)
-    $sub.Size = New-Object System.Drawing.Size(116, 16)
+    $sub.Location = New-DpiPoint 8 147
+    $sub.Size = New-DpiSize 116 16
     $sub.Font = Get-UIFont 7.5
     $sub.ForeColor = $C_Muted
     $sub.BackColor = [System.Drawing.Color]::Transparent
@@ -1744,12 +1798,15 @@ $script:WallWarmTimer.Add_Tick({
 function Set-WallLayout {
     $w = $wallPanel.ClientSize.Width
     $h = $wallPanel.ClientSize.Height
-    if ($w -lt 200 -or $h -lt 200) { return }
+    if ($w -lt (Get-DpiPx 200) -or $h -lt (Get-DpiPx 200)) { return }
     $lw = [int]($w * 0.60)
-    if ($lw -gt 758) { $lw = 758 }
-    if ($lw -lt 650) { $lw = 650 }
-    if (($w - $lw) -lt 390) { $lw = $w - 390 }
-    if ($lw -lt 60) { return }
+    $lwMax = Get-DpiPx 758
+    $lwMin = Get-DpiPx 650
+    $rightMin = Get-DpiPx 390
+    if ($lw -gt $lwMax) { $lw = $lwMax }
+    if ($lw -lt $lwMin) { $lw = $lwMin }
+    if (($w - $lw) -lt $rightMin) { $lw = $w - $rightMin }
+    if ($lw -lt (Get-DpiPx 60)) { return }
     # 尺寸与按钮可见状态都没变时跳过重复 SetBounds（避免每次选图/重绘触发无谓的布局与重绘）
     $layKey = "$w|$h|$($btnSetBoth.Visible)|$($btnSetDesktop.Visible)|$($btnSetLock.Visible)|$($btnWallRandom.Visible)|$($btnOpenSetFolder.Visible)|$($wallActions.Height)"
     if ($script:LastLayoutKey -eq $layKey) { return }
@@ -1758,44 +1815,52 @@ function Set-WallLayout {
     $rw = $w - $lw
     $wallRight.SetBounds($lw, 0, $rw, $h)
 
-    $iw = $rw - 48
-    if ($iw -lt 240) { $iw = 240 }
+    $pad = Get-DpiPx 24
+    $top = Get-DpiPx 18
+    $iw = $rw - (Get-DpiPx 48)
+    $iwMin = Get-DpiPx 240
+    if ($iw -lt $iwMin) { $iw = $iwMin }
     $ph = [int]($iw * 0.74)
-    if ($ph -gt 332) { $ph = 332 }
-    if ($ph -lt 200) { $ph = 200 }
-    $wallPreview.SetBounds(24, 18, $iw, $ph)
-    Set-RoundRegion $wallPreview 16
+    $phMax = Get-DpiPx 332
+    $phMin = Get-DpiPx 200
+    if ($ph -gt $phMax) { $ph = $phMax }
+    if ($ph -lt $phMin) { $ph = $phMin }
+    $wallPreview.SetBounds($pad, $top, $iw, $ph)
+    Set-RoundRegion $wallPreview (Get-DpiPx 16)
 
-    $ty = 18 + $ph + 12
-    $lblWallTitle.SetBounds(24, $ty, $iw, 30)
-    $lblWallMeta.SetBounds(24, $ty + 32, $iw, 22)
-    $lblWallSrc.SetBounds(24, $ty + 54, $iw, 20)
-    $lblWallHint.SetBounds(24, $ty + 76, $iw, 20)
-    $navY = $ty + 102
-    $btnPrevImg.SetBounds(24, $navY, 104, 32)
-    $btnNextImg.SetBounds(24 + $iw - 104, $navY, 104, 32)
-    $lblImgIdx.SetBounds(24 + 104, $navY, $iw - 208, 32)
+    $ty = $top + $ph + (Get-DpiPx 12)
+    $lblWallTitle.SetBounds($pad, $ty, $iw, (Get-DpiPx 30))
+    $lblWallMeta.SetBounds($pad, $ty + (Get-DpiPx 32), $iw, (Get-DpiPx 22))
+    $lblWallSrc.SetBounds($pad, $ty + (Get-DpiPx 54), $iw, (Get-DpiPx 20))
+    $lblWallHint.SetBounds($pad, $ty + (Get-DpiPx 76), $iw, (Get-DpiPx 20))
+    $navY = $ty + (Get-DpiPx 102)
+    $navW = Get-DpiPx 104
+    $roW = Get-DpiPx 208
+    $btnPrevImg.SetBounds($pad, $navY, $navW, (Get-DpiPx 32))
+    $btnNextImg.SetBounds($pad + $iw - $navW, $navY, $navW, (Get-DpiPx 32))
+    $lblImgIdx.SetBounds($pad + $navW, $navY, $iw - $roW, (Get-DpiPx 32))
 
-    $bw = [int](($iw - 10) / 2)
+    $gap10 = Get-DpiPx 10
+    $bw = [int](($iw - $gap10) / 2)
     if ($btnSetBoth.Visible) {
-        $btnSetDesktop.SetBounds(24, 14, $bw, 40)
-        $btnSetLock.SetBounds(24 + $bw + 10, 14, $bw, 40)
-        $btnSetBoth.SetBounds(24, 62, $iw, 36)
-        $btnWallRandom.SetBounds(24, 108, $bw, 32)
-        $btnOpenSetFolder.SetBounds(24 + $bw + 10, 108, $bw, 32)
+        $btnSetDesktop.SetBounds($pad, (Get-DpiPx 14), $bw, (Get-DpiPx 40))
+        $btnSetLock.SetBounds($pad + $bw + $gap10, (Get-DpiPx 14), $bw, (Get-DpiPx 40))
+        $btnSetBoth.SetBounds($pad, (Get-DpiPx 62), $iw, (Get-DpiPx 36))
+        $btnWallRandom.SetBounds($pad, (Get-DpiPx 108), $bw, (Get-DpiPx 32))
+        $btnOpenSetFolder.SetBounds($pad + $bw + $gap10, (Get-DpiPx 108), $bw, (Get-DpiPx 32))
     }
     elseif ($btnSetDesktop.Visible -or $btnSetLock.Visible) {
-        if ($btnSetDesktop.Visible) { $btnSetDesktop.SetBounds(24, 14, $iw, 40) }
-        else { $btnSetLock.SetBounds(24, 14, $iw, 40) }
-        $btnWallRandom.SetBounds(24, 64, $bw, 34)
-        $btnOpenSetFolder.SetBounds(24 + $bw + 10, 64, $bw, 34)
+        if ($btnSetDesktop.Visible) { $btnSetDesktop.SetBounds($pad, (Get-DpiPx 14), $iw, (Get-DpiPx 40)) }
+        else { $btnSetLock.SetBounds($pad, (Get-DpiPx 14), $iw, (Get-DpiPx 40)) }
+        $btnWallRandom.SetBounds($pad, (Get-DpiPx 64), $bw, (Get-DpiPx 34))
+        $btnOpenSetFolder.SetBounds($pad + $bw + $gap10, (Get-DpiPx 64), $bw, (Get-DpiPx 34))
     }
     foreach ($rb in @($btnPrevImg, $btnNextImg, $btnSetDesktop, $btnSetLock, $btnSetBoth, $btnWallRandom, $btnOpenSetFolder)) {
         if ($rb.Visible) { Set-RoundRegion $rb ([int]($rb.Height / 2)) }
     }
-    $lblWallNow.SetBounds(24, $navY + 46, $iw, 30)
-    Set-RoundRegion $lblWallNow 15
-    $lblWallHint.Visible = ($h -ge 560)
+    $lblWallNow.SetBounds($pad, $navY + (Get-DpiPx 46), $iw, (Get-DpiPx 30))
+    Set-RoundRegion $lblWallNow (Get-DpiPx 15)
+    $lblWallHint.Visible = ($h -ge (Get-DpiPx 560))
     try { Update-WallNowPill } catch { }
 }
 # 拖拽缩放窗口时用 30ms 定时器合并重排（节流），松手后只做一次完整布局
@@ -1901,6 +1966,22 @@ $btnWallDir.Add_Click({
         }
     })
 $btnPacks.Add_Click({ [void](Open-InExplorer $Root) })
+$lblNotice.Add_Click({
+        $doc = Join-Path $Root '壁纸库版权声明.md'
+        if (-not (Test-Path -LiteralPath $doc)) {
+            $status.ForeColor = $C_Amber
+            $status.Text = '未找到版权声明文档：请确认「壁纸库版权声明.md」与主脚本位于同一目录'
+            return
+        }
+        try {
+            Start-Process -FilePath 'notepad.exe' -ArgumentList ('"' + $doc + '"')
+        }
+        catch {
+            Write-AppLog 'WARN' ('打开版权声明失败：' + $doc + '：' + $_.Exception.Message)
+            $status.ForeColor = $C_Amber
+            $status.Text = '无法打开版权声明，请手动查看：' + $doc
+        }
+    })
 $btnModeIcons.Add_Click({ Set-Mode 'icons' })
 $btnModeWall.Add_Click({ Set-Mode 'wall' })
 $btnSetDesktop.Add_Click({ Invoke-WallAction 'desktop' })

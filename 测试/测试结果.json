@@ -1,8 +1,8 @@
 {
     "Title":  "田曦薇 · 风格馆 自动化回归测试结果",
-    "RunAt":  "2026-12-21 00:45:18",
-    "Total":  87,
-    "Passed":  87,
+    "RunAt":  "2026-12-21 01:19:39",
+    "Total":  94,
+    "Passed":  94,
     "Failed":  0,
     "AllPassed":  true,
     "Groups":  [
@@ -10,7 +10,7 @@
                        "Group":  "静态",
                        "Name":  "UTF-8 BOM 编码",
                        "Pass":  true,
-                       "Detail":  "88738 bytes"
+                       "Detail":  "92024 bytes"
                    },
                    {
                        "Group":  "静态",
@@ -34,7 +34,7 @@
                        "Group":  "静态",
                        "Name":  "Get-UIFont 调用点 ≥ 25 处",
                        "Pass":  true,
-                       "Detail":  "count=30"
+                       "Detail":  "count=31"
                    },
                    {
                        "Group":  "静态",
@@ -139,6 +139,30 @@
                        "Detail":  ""
                    },
                    {
+                       "Group":  "静态",
+                       "Name":  "声明进程级 DPI 感知并计算 DpiScale",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "布局尺寸/坐标统一经过 DPI 缩放辅助函数",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "含底部素材声明入口并加载壁纸库版权声明文档",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "仓库包含壁纸库版权声明文档",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
                        "Group":  "命令行",
                        "Name":  "-List 正常列出 70 套风格",
                        "Pass":  true,
@@ -148,7 +172,7 @@
                        "Group":  "命令行",
                        "Name":  "缺失壁纸库 + -WallpaperDir 覆盖时 -Snapshot 正常输出",
                        "Pass":  true,
-                       "Detail":  "exit=0 size=33984"
+                       "Detail":  "exit=0 size=56304"
                    },
                    {
                        "Group":  "命令行",
@@ -172,7 +196,7 @@
                        "Group":  "运行时",
                        "Name":  "空闲分片预热在 6s 内建完 135 张壁纸卡片",
                        "Pass":  true,
-                       "Detail":  "built=True cards=135 ms=1651"
+                       "Detail":  "built=True cards=135 ms=1570"
                    },
                    {
                        "Group":  "运行时",
@@ -188,9 +212,21 @@
                    },
                    {
                        "Group":  "运行时",
-                       "Name":  "窗口客户区 1260×840",
+                       "Name":  "窗口客户区按 DPI 缩放为设计尺寸 1260×840",
                        "Pass":  true,
-                       "Detail":  "1260x840"
+                       "Detail":  "1890x1260 scale=1.5"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "已声明 DPI 感知且缩放系数在 1.0~4.0 合法区间",
+                       "Pass":  true,
+                       "Detail":  "dpiScale=1.5"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "窗口未超出当前屏幕工作区",
+                       "Pass":  true,
+                       "Detail":  "form=1912x1316"
                    },
                    {
                        "Group":  "运行时",
@@ -212,15 +248,21 @@
                    },
                    {
                        "Group":  "运行时",
-                       "Name":  "右上角三按钮尺寸一致 64×32",
+                       "Name":  "右上角三按钮逻辑尺寸一致 64×32",
                        "Pass":  true,
-                       "Detail":  "{Width=64, Height=32} {Width=64, Height=32} {Width=64, Height=32}"
+                       "Detail":  "{Width=96, Height=48} {Width=96, Height=48} {Width=96, Height=48}"
                    },
                    {
                        "Group":  "运行时",
-                       "Name":  "右上角三按钮 8px 等距",
+                       "Name":  "右上角三按钮逻辑间距 8px 等距",
                        "Pass":  true,
-                       "Detail":  "1100-1092 / 1172-1164"
+                       "Detail":  "1650-1638 / 1758-1746"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "底部素材声明入口可点击且与计数不重叠",
+                       "Pass":  true,
+                       "Detail":  "notice=1425..1501 count=1530..1860"
                    },
                    {
                        "Group":  "运行时",
@@ -352,7 +394,7 @@
                        "Group":  "运行时",
                        "Name":  "预览图按预览框尺寸缩小解码（非 4K 原图）",
                        "Pass":  true,
-                       "Detail":  "img=456x256 box=456x332"
+                       "Detail":  "img=684x385 box=684x498"
                    },
                    {
                        "Group":  "运行时",
@@ -466,25 +508,25 @@
                        "Group":  "运行时",
                        "Name":  "圆角 Region 缓存键（RoundKey）生效",
                        "Pass":  true,
-                       "Detail":  "64x32r16 / 456x332r16"
+                       "Detail":  "96x48r24 / 684x498r24"
                    },
                    {
                        "Group":  "运行时",
                        "Name":  "Write-AppLog 写入带时间戳/级别日志并折叠换行",
                        "Pass":  true,
-                       "Detail":  "[2026-12-21 00:45:16] [INFO] 运行时日志测试 / [2026-12-21 00:45:16] [ERROR] 多行 | 消息 /"
+                       "Detail":  "[2026-12-21 01:19:37] [INFO] 运行时日志测试 / [2026-12-21 01:19:37] [ERROR] 多行 | 消息 /"
                    },
                    {
                        "Group":  "运行时",
                        "Name":  "Save-LockWallState 自动建目录并写入状态（新路径）",
                        "Pass":  true,
-                       "Detail":  "exists=True lock=C:\\Test\\D001\\01.jpg updated=2026-12-21 00:45:16"
+                       "Detail":  "exists=True lock=C:\\Test\\D001\\01.jpg updated=2026-12-21 01:19:37"
                    },
                    {
                        "Group":  "运行时",
                        "Name":  "Open-InExplorer 对不存在目录安全返回 false",
                        "Pass":  true,
-                       "Detail":  "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\txw_missing_dir_49876"
+                       "Detail":  "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\txw_missing_dir_45076"
                    },
                    {
                        "Group":  "运行时",

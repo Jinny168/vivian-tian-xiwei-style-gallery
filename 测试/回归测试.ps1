@@ -63,6 +63,12 @@ Add-Item '静态' 'Esc 先清空搜索再关闭窗口 + Ctrl+E 聚焦搜索 + �
 Add-Item '静态' '壁纸库缺失时给出空状态、计数文案与按钮禁用' ($src.Contains('未找到壁纸库') -and $src.Contains('-WallpaperDir 指定目录') -and $src.Contains('壁纸库未找到')) ''
 Add-Item '静态' '位图资源释放加固（Load-Bitmap finally / ImageAttributes 兜底释放）' ((($src -match '(?s)function Load-Bitmap.*?finally')) -and $src.Contains('if ($ia) { try { $ia.Dispose() } catch { } }')) ''
 
+# v3.1.0：进程级高 DPI 感知 + 布局按 DPI 缩放 + 素材声明入口
+Add-Item '静态' '声明进程级 DPI 感知并计算 DpiScale' ($src.Contains('SetProcessDPIAware') -and $src.Contains('function Get-DpiPx') -and $src.Contains('$script:DpiScale')) ''
+Add-Item '静态' '布局尺寸/坐标统一经过 DPI 缩放辅助函数' ($src.Contains('function New-DpiPoint') -and $src.Contains('function New-DpiSize') -and $src.Contains('function New-DpiPadding') -and $src.Contains('New-DpiPoint $x $y') -and $src.Contains('New-DpiSize $w $h')) ''
+Add-Item '静态' '含底部素材声明入口并加载壁纸库版权声明文档' ($src.Contains("`$lblNotice.Text = '素材声明'") -and $src.Contains('壁纸库版权声明.md') -and $src.Contains('notepad.exe')) ''
+Add-Item '静态' '仓库包含壁纸库版权声明文档' (Test-Path -LiteralPath (Join-Path $Root '壁纸库版权声明.md')) ''
+
 # ============ 2. -List 命令行 ============
 try {
     $listOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $Main -List
@@ -172,12 +178,15 @@ $form.Add_Shown({
         __T '空闲分片预热在 6s 内建完 135 张壁纸卡片' ([bool]$script:WallBuilt -and $script:WallCards.Count -eq 135 -and $script:WallSets.Count -eq 135) ("built=$($script:WallBuilt) cards=$($script:WallCards.Count) ms=$($wt.ElapsedMilliseconds)")
         __T '启动后处于图标模式' ($script:Mode -eq 'icons' -and $content.Visible -and -not $wallPanel.Visible) "mode=$($script:Mode)"
         __T '窗口标题 田曦薇 · 风格馆' ($form.Text -eq '田曦薇 · 风格馆') $form.Text
-        __T '窗口客户区 1260×840' ($form.ClientSize.Width -eq 1260 -and $form.ClientSize.Height -eq 840) "$($form.ClientSize.Width)x$($form.ClientSize.Height)"
+        __T '窗口客户区按 DPI 缩放为设计尺寸 1260×840' ($form.ClientSize.Width -eq (Get-DpiPx 1260) -and $form.ClientSize.Height -eq (Get-DpiPx 840)) "$($form.ClientSize.Width)x$($form.ClientSize.Height) scale=$($script:DpiScale)"
+        __T '已声明 DPI 感知且缩放系数在 1.0~4.0 合法区间' ($script:DpiScale -ge 1.0 -and $script:DpiScale -le 4.0) "dpiScale=$($script:DpiScale)"
+        __T '窗口未超出当前屏幕工作区' ($form.Width -le [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Width -and $form.Height -le [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height) "form=$($form.Width)x$($form.Height)"
         __T '模式分段按钮文案为 图标 / 壁纸' ($btnModeIcons.Text -eq '图标' -and $btnModeWall.Text -eq '壁纸') "$($btnModeIcons.Text)/$($btnModeWall.Text)"
         __T '搜索占位文案为 搜索图标 / 壁纸…' ($script:PhText -eq '搜索图标 / 壁纸…') $script:PhText
         __T '右上角三按钮文案为 随机 / 壁纸库 / 图标包' ($btnRandom.Text -eq '随机' -and $btnWallDir.Text -eq '壁纸库' -and $btnPacks.Text -eq '图标包') "$($btnRandom.Text)/$($btnWallDir.Text)/$($btnPacks.Text)"
-        __T '右上角三按钮尺寸一致 64×32' ($btnRandom.Width -eq 64 -and $btnRandom.Height -eq 32 -and $btnWallDir.Size -eq $btnRandom.Size -and $btnPacks.Size -eq $btnRandom.Size) "$($btnRandom.Size) $($btnWallDir.Size) $($btnPacks.Size)"
-        __T '右上角三按钮 8px 等距' ((($btnWallDir.Left - $btnRandom.Right) -eq 8) -and (($btnPacks.Left - $btnWallDir.Right) -eq 8)) "$($btnWallDir.Left)-$($btnRandom.Right) / $($btnPacks.Left)-$($btnWallDir.Right)"
+        __T '右上角三按钮逻辑尺寸一致 64×32' ($btnRandom.Width -eq (Get-DpiPx 64) -and $btnRandom.Height -eq (Get-DpiPx 32) -and $btnWallDir.Size -eq $btnRandom.Size -and $btnPacks.Size -eq $btnRandom.Size) "$($btnRandom.Size) $($btnWallDir.Size) $($btnPacks.Size)"
+        __T '右上角三按钮逻辑间距 8px 等距' ((($btnWallDir.Left - $btnRandom.Right) -eq (Get-DpiPx 8)) -and (($btnPacks.Left - $btnWallDir.Right) -eq (Get-DpiPx 8))) "$($btnWallDir.Left)-$($btnRandom.Right) / $($btnPacks.Left)-$($btnWallDir.Right)"
+        __T '底部素材声明入口可点击且与计数不重叠' ($lblNotice.Visible -and $lblNotice.Text -eq '素材声明' -and $lblCount.Left -ge $lblNotice.Right) "notice=$($lblNotice.Left)..$($lblNotice.Right) count=$($lblCount.Left)..$($lblCount.Right)"
         $stack = New-Object System.Collections.Stack
         $stack.Push($form)
         $dupCnt = 0
