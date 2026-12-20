@@ -8,6 +8,9 @@ wall_state.json
 *.log
 *.log.old
 
+# 本地 Release 构建产物（发布到 GitHub Releases，不提交到源码仓库）
+release/
+
 # 系统与编辑器杂项
 Thumbs.db
 Desktop.ini
