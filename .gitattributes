@@ -1,0 +1,7 @@
+# 保持脚本/文档在仓库与工作区均为 LF；脚本为 UTF-8 with BOM（由测试校验）
+*.ps1 text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.png binary
+*.ico binary
+*.jpg binary

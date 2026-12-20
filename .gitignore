@@ -1,0 +1,16 @@
+# 临时测试 / 基准脚本
+_txw_test_run_*.ps1
+_txw_bench*.ps1
+*.err.txt
+
+# 运行时状态与日志（新版本写入 %LOCALAPPDATA%\TianXiweiStyleGallery）
+wall_state.json
+*.log
+*.log.old
+
+# 系统与编辑器杂项
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/

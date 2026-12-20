@@ -1,0 +1,532 @@
+{
+    "Title":  "田曦薇 · 风格馆 自动化回归测试结果",
+    "RunAt":  "2026-12-21 00:45:18",
+    "Total":  87,
+    "Passed":  87,
+    "Failed":  0,
+    "AllPassed":  true,
+    "Groups":  [
+                   {
+                       "Group":  "静态",
+                       "Name":  "UTF-8 BOM 编码",
+                       "Pass":  true,
+                       "Detail":  "88738 bytes"
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "换行符仅 LF（无 CRLF）",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "PowerShell 语法解析 0 错误",
+                       "Pass":  true,
+                       "Detail":  "errors=0"
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "Font 仅通过 Get-UIFont 缓存创建",
+                       "Pass":  true,
+                       "Detail":  "New-Object Font 次数=1"
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "Get-UIFont 调用点 ≥ 25 处",
+                       "Pass":  true,
+                       "Detail":  "count=30"
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "已移除失效的「壁纸挑选浏览器」引用",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "已移除死变量 $script:Cards",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "锁屏清理不再按 LastWriteTime 误删（无 Skip 1）",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "锁屏清理保留本次副本、删除其余 TxwLock_*",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "含懒加载与空闲预热实现",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "含预览缩放与 LRU 缓存",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "含壁纸状态缓存与统一刷新",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "含空状态卡片 Show-EmptyState",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "主脚本无硬编码用户目录（C:\\Users\\...）",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "壁纸库支持 MyPictures 已知文件夹 / TXW_WALLPAPER_LIB / -WallpaperDir",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "状态与日志迁移到 LocalAppData\\TianXiweiStyleGallery",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "集中日志 Write-AppLog + 256KB 轮转",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "关键失败路径写入日志（风格/壁纸/状态/预热/快照）",
+                       "Pass":  true,
+                       "Detail":  "hits=5/5"
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "CLI 提权透传 SnapFilter/WallpaperDir，-Snapshot 不提权",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "Esc 先清空搜索再关闭窗口 + Ctrl+E 聚焦搜索 + 清空按钮提示",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "壁纸库缺失时给出空状态、计数文案与按钮禁用",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "位图资源释放加固（Load-Bitmap finally / ImageAttributes 兜底释放）",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "命令行",
+                       "Name":  "-List 正常列出 70 套风格",
+                       "Pass":  true,
+                       "Detail":  "exit=0 lines=71"
+                   },
+                   {
+                       "Group":  "命令行",
+                       "Name":  "缺失壁纸库 + -WallpaperDir 覆盖时 -Snapshot 正常输出",
+                       "Pass":  true,
+                       "Detail":  "exit=0 size=33984"
+                   },
+                   {
+                       "Group":  "命令行",
+                       "Name":  "非法 -SnapFilter 参数被拒绝且不启动 GUI",
+                       "Pass":  true,
+                       "Detail":  "exit=1"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "找到注入锚点",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "测试进程正常退出",
+                       "Pass":  true,
+                       "Detail":  "exit=0"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "空闲分片预热在 6s 内建完 135 张壁纸卡片",
+                       "Pass":  true,
+                       "Detail":  "built=True cards=135 ms=1651"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "启动后处于图标模式",
+                       "Pass":  true,
+                       "Detail":  "mode=icons"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "窗口标题 田曦薇 · 风格馆",
+                       "Pass":  true,
+                       "Detail":  "田曦薇 · 风格馆"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "窗口客户区 1260×840",
+                       "Pass":  true,
+                       "Detail":  "1260x840"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "模式分段按钮文案为 图标 / 壁纸",
+                       "Pass":  true,
+                       "Detail":  "图标/壁纸"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "搜索占位文案为 搜索图标 / 壁纸…",
+                       "Pass":  true,
+                       "Detail":  "搜索图标 / 壁纸…"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "右上角三按钮文案为 随机 / 壁纸库 / 图标包",
+                       "Pass":  true,
+                       "Detail":  "随机/壁纸库/图标包"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "右上角三按钮尺寸一致 64×32",
+                       "Pass":  true,
+                       "Detail":  "{Width=64, Height=32} {Width=64, Height=32} {Width=64, Height=32}"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "右上角三按钮 8px 等距",
+                       "Pass":  true,
+                       "Detail":  "1100-1092 / 1172-1164"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "页内没有重复的「田曦薇」大标题",
+                       "Pass":  true,
+                       "Detail":  "visibleLabels=0"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸库默认解析到 图片\\田曦薇壁纸库（已知文件夹）",
+                       "Pass":  true,
+                       "Detail":  "C:\\Users\\Administrator\\Pictures\\田曦薇壁纸库"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "状态与日志文件位于 LocalAppData\\TianXiweiStyleGallery",
+                       "Pass":  true,
+                       "Detail":  "C:\\Users\\Administrator\\AppData\\Local\\TianXiweiStyleGallery\\wall_state.json | C:\\Users\\Administrator\\AppData\\Local\\TianXiweiStyleGallery\\app.log"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "图标卡片 71 张（70 套 + Windows 默认）",
+                       "Pass":  true,
+                       "Detail":  "count=71"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "图标计数文案 显示 71 / 71 套",
+                       "Pass":  true,
+                       "Detail":  "显示 71 / 71 套"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "图标分类标签 12 个",
+                       "Pass":  true,
+                       "Detail":  "count=12"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "图标分类标签含 古风 5 / Windows 默认",
+                       "Pass":  true,
+                       "Detail":  "全部 70|古风 5|新中式 6|杂志 9|复古 4|甜酷 9|清冷 5|元气 8|梦幻 11|红毯 8|日常 5|Windows 默认"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "图标筛选 古风(01) → 5 套",
+                       "Pass":  true,
+                       "Detail":  "vis=5 显示 5 / 71 套"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "图标筛选 Windows 默认 → 1 套",
+                       "Pass":  true,
+                       "Detail":  "vis=1"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "图标搜索 古风 → 与 Hay 命中数一致（含扩展名/分类关键词）",
+                       "Pass":  true,
+                       "Detail":  "vis=8 expect=8 显示 8 / 71 套"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "图标无结果 → 计数 0",
+                       "Pass":  true,
+                       "Detail":  "显示 0 / 71 套"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "图标无结果 → 空状态卡片显示且文案正确",
+                       "Pass":  true,
+                       "Detail":  "visible=True title=没有找到匹配的图标"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "图标清空搜索 → 恢复 71 套且空状态隐藏",
+                       "Pass":  true,
+                       "Detail":  "显示 71 / 71 套 emptyVis=False"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "搜索框有内容时 Esc 先清空搜索且不关闭窗口",
+                       "Pass":  true,
+                       "Detail":  "focus=True text=\u0027\u0027 count=显示 71 / 71 套"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "切换壁纸模式成功",
+                       "Pass":  true,
+                       "Detail":  "mode=wall"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "默认壁纸筛选为 ALL（全部）",
+                       "Pass":  true,
+                       "Detail":  "ALL"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸分类标签：全部135/横屏电脑10/竖屏手机18/全部高清28/旧版精选107",
+                       "Pass":  true,
+                       "Detail":  "全部 135|横屏电脑 10|竖屏手机 18|全部高清 28|旧版精选 107"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸默认计数 显示 135 / 135 套 · 1349 张",
+                       "Pass":  true,
+                       "Detail":  "显示 135 / 135 套 · 1349 张"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸卡片 135 张全部可见",
+                       "Pass":  true,
+                       "Detail":  "cards=135 vis=135"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "默认选中首套 D001",
+                       "Pass":  true,
+                       "Detail":  "SelSid=D001"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "选中标题与序号文案",
+                       "Pass":  true,
+                       "Detail":  "D001 · 海边贝壳·夏日写真 | 第 1 / 4 张"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "预览图按预览框尺寸缩小解码（非 4K 原图）",
+                       "Pass":  true,
+                       "Detail":  "img=456x256 box=456x332"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "预览缓存命中返回同一 Bitmap 实例",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "缓存命中耗时 ≤ 5ms",
+                       "Pass":  true,
+                       "Detail":  "0ms"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "D 类桌面/锁屏/同时/打开文件夹按钮全部可见",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "D 类随机按钮文案 随机一张设为桌面",
+                       "Pass":  true,
+                       "Detail":  "随机一张设为桌面"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸分类筛选计数 D10/P18/HD28/L107/ALL135",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "P 类三项操作按钮仍全部可见",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "P 类随机按钮文案为 随机一张设为锁屏",
+                       "Pass":  true,
+                       "Detail":  "随机一张设为锁屏"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "单图套上一张/下一张禁用",
+                       "Pass":  true,
+                       "Detail":  "set=D003"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "单图套序号为 第 1 / 1 张",
+                       "Pass":  true,
+                       "Detail":  "第 1 / 1 张"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "多图套上一张/下一张启用",
+                       "Pass":  true,
+                       "Detail":  "set=D001 files=4"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸无结果 → 计数 0 / 135 套",
+                       "Pass":  true,
+                       "Detail":  "显示 0 / 135 套 · 0 张"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸无结果 → 空状态卡片显示且文案正确",
+                       "Pass":  true,
+                       "Detail":  "visible=True title=没有找到匹配的壁纸"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸清空搜索 → 恢复 135 套且空状态隐藏",
+                       "Pass":  true,
+                       "Detail":  "显示 135 / 135 套 · 1349 张 emptyVis=False"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸关键词搜索 海边 → 命中 1~134 套",
+                       "Pass":  true,
+                       "Detail":  "n=7"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "锁屏短名：无状态记录时不暴露 TxwLock_ 文件名",
+                       "Pass":  true,
+                       "Detail":  "自定义锁屏图（12-20 23:10 设置）"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "锁屏短名：有记录时映射为壁纸短名 D002/02.jpg",
+                       "Pass":  true,
+                       "Detail":  "D002/02.jpg"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "桌面壁纸短名规则 D001/01.jpg",
+                       "Pass":  true,
+                       "Detail":  "D001/01.jpg"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "字体缓存复用同一 Font 实例",
+                       "Pass":  true,
+                       "Detail":  "cache=13"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "圆角 Region 缓存键（RoundKey）生效",
+                       "Pass":  true,
+                       "Detail":  "64x32r16 / 456x332r16"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "Write-AppLog 写入带时间戳/级别日志并折叠换行",
+                       "Pass":  true,
+                       "Detail":  "[2026-12-21 00:45:16] [INFO] 运行时日志测试 / [2026-12-21 00:45:16] [ERROR] 多行 | 消息 /"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "Save-LockWallState 自动建目录并写入状态（新路径）",
+                       "Pass":  true,
+                       "Detail":  "exists=True lock=C:\\Test\\D001\\01.jpg updated=2026-12-21 00:45:16"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "Open-InExplorer 对不存在目录安全返回 false",
+                       "Pass":  true,
+                       "Detail":  "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\txw_missing_dir_49876"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "预览缓存 LRU 淘汰：加载 17 张后容量 ≤ 16",
+                       "Pass":  true,
+                       "Detail":  "count=16 loadOk=True"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "淘汰缓存时不会 Dispose 当前预览图",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "空状态_图标 截图成功",
+                       "Pass":  true,
+                       "Detail":  "C:\\Users\\Administrator\\Pictures\\IconStyles\\测试\\截图\\空状态_图标.png"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "空状态_壁纸 截图成功",
+                       "Pass":  true,
+                       "Detail":  "C:\\Users\\Administrator\\Pictures\\IconStyles\\测试\\截图\\空状态_壁纸.png"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "返回图标模式正常",
+                       "Pass":  true,
+                       "Detail":  "显示 71 / 71 套"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "再次切入壁纸模式正常",
+                       "Pass":  true,
+                       "Detail":  "显示 135 / 135 套 · 1349 张"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "切回壁纸模式后已选壁纸仍保留",
+                       "Pass":  true,
+                       "Detail":  "SelSid=D001"
+                   }
+               ]
+}

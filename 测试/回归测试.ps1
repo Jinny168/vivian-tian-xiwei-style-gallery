@@ -1,0 +1,474 @@
+﻿#requires -Version 5.1
+<#
+  田曦薇 · 风格馆 —— 自动化回归测试
+  用法：powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\回归测试.ps1
+  说明：
+    · 静态检查：BOM / 语法 / 规范残留；
+    · -List 命令行自检；
+    · 运行时功能测试：把一段断言钩子注入临时副本（%TEMP%），在真实窗体上检查
+      懒加载、空闲预热、筛选/搜索计数、空状态卡片、预览缩放与 LRU 缓存、锁屏短名、
+      字体/圆角缓存、模式往返等；不调用任何会改动系统壁纸 / 图标 / 注册表的操作；
+    · 产物：测试\测试结果.json、测试\截图\*.png（屏幕截图：空状态卡片）。
+#>
+param(
+    [switch]$KeepTemp
+)
+$ErrorActionPreference = 'Stop'
+$TestDir = $PSScriptRoot
+$Root = Split-Path -Parent $TestDir
+$Main = Join-Path $Root '图标风格切换器_v2.ps1'
+$ShotDir = Join-Path $TestDir '截图'
+if (-not (Test-Path -LiteralPath $ShotDir)) { New-Item -ItemType Directory -Path $ShotDir -Force | Out-Null }
+$JsonOut = Join-Path $TestDir '测试结果.json'
+
+$script:Items = New-Object System.Collections.ArrayList
+function Add-Item([string]$group, [string]$name, [bool]$pass, [string]$detail = '') {
+    [void]$script:Items.Add([pscustomobject]@{ Group = $group; Name = $name; Pass = [bool]$pass; Detail = [string]$detail })
+}
+
+# ============ 1. 静态检查 ============
+$bytes = [System.IO.File]::ReadAllBytes($Main)
+$hasBom = ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
+Add-Item '静态' 'UTF-8 BOM 编码' $hasBom ('{0} bytes' -f $bytes.Length)
+
+$src = [System.IO.File]::ReadAllText($Main, [System.Text.Encoding]::UTF8)
+Add-Item '静态' '换行符仅 LF（无 CRLF）' (-not $src.Contains("`r`n")) ''
+
+$tokens = $null; $errs = $null
+[void][System.Management.Automation.Language.Parser]::ParseFile($Main, [ref]$tokens, [ref]$errs)
+Add-Item '静态' 'PowerShell 语法解析 0 错误' ($errs.Count -eq 0) ("errors=" + $errs.Count)
+
+$fontNew = ([regex]::Matches($src, 'New-Object System\.Drawing\.Font\(')).Count
+Add-Item '静态' 'Font 仅通过 Get-UIFont 缓存创建' ($fontNew -eq 1) ("New-Object Font 次数=$fontNew")
+Add-Item '静态' 'Get-UIFont 调用点 ≥ 25 处' (([regex]::Matches($src, 'Get-UIFont')).Count -ge 25) ("count=" + ([regex]::Matches($src, 'Get-UIFont')).Count)
+Add-Item '静态' '已移除失效的「壁纸挑选浏览器」引用' (-not ($src -match '壁纸挑选')) ''
+Add-Item '静态' '已移除死变量 $script:Cards' (-not ($src -match '\$script:Cards\b')) ''
+Add-Item '静态' '锁屏清理不再按 LastWriteTime 误删（无 Skip 1）' (-not ($src -match 'Skip 1')) ''
+Add-Item '静态' '锁屏清理保留本次副本、删除其余 TxwLock_*' ($src.Contains('Where-Object { $_.FullName -ine $dest }')) ''
+Add-Item '静态' '含懒加载与空闲预热实现' ($src.Contains('function Initialize-ThemeCards') -and $src.Contains('function Initialize-WallCards') -and $src.Contains('WallWarmTimer')) ''
+Add-Item '静态' '含预览缩放与 LRU 缓存' ($src.Contains('function Get-PreviewBitmap') -and $src.Contains('PreviewCacheMax')) ''
+Add-Item '静态' '含壁纸状态缓存与统一刷新' ($src.Contains('function Refresh-WallState')) ''
+Add-Item '静态' '含空状态卡片 Show-EmptyState' ($src.Contains('function Show-EmptyState')) ''
+
+# 第三轮深度审计新增静态检查
+Add-Item '静态' '主脚本无硬编码用户目录（C:\Users\...）' (-not ($src -match 'C:\\Users\\')) ''
+Add-Item '静态' '壁纸库支持 MyPictures 已知文件夹 / TXW_WALLPAPER_LIB / -WallpaperDir' ($src.Contains("GetFolderPath('MyPictures')") -and $src.Contains('TXW_WALLPAPER_LIB') -and $src.Contains('-WallpaperDir')) ''
+Add-Item '静态' '状态与日志迁移到 LocalAppData\TianXiweiStyleGallery' ($src.Contains('TianXiweiStyleGallery') -and $src.Contains('LOCALAPPDATA')) ''
+Add-Item '静态' '集中日志 Write-AppLog + 256KB 轮转' ($src.Contains('function Write-AppLog') -and $src.Contains('262144') -and $src.Contains('app.log')) ''
+$logKeys = @("Write-AppLog 'ERROR' ('切换图标风格失败：'", "Write-AppLog 'ERROR' ('设置壁纸失败 ['", "Write-AppLog 'WARN' ('保存壁纸状态失败：'", "Write-AppLog 'WARN' ('壁纸卡片空闲预热中断：'", "Write-AppLog 'ERROR' ('保存快照失败：'")
+$logHits = @($logKeys | Where-Object { $src.Contains($_) }).Count
+Add-Item '静态' '关键失败路径写入日志（风格/壁纸/状态/预热/快照）' ($logHits -eq $logKeys.Count) ("hits=$logHits/$($logKeys.Count)")
+Add-Item '静态' 'CLI 提权透传 SnapFilter/WallpaperDir，-Snapshot 不提权' ($src.Contains(' -SnapFilter "') -and $src.Contains(' -WallpaperDir "') -and $src.Contains('if (-not $Snapshot)') -and $src.Contains('参数 -Apply 包含非法字符')) ''
+Add-Item '静态' 'Esc 先清空搜索再关闭窗口 + Ctrl+E 聚焦搜索 + 清空按钮提示' ($src.Contains('搜索框有内容时 Esc 先清空搜索') -and $src.Contains('Keys]::E') -and $src.Contains('清空搜索（Esc）')) ''
+Add-Item '静态' '壁纸库缺失时给出空状态、计数文案与按钮禁用' ($src.Contains('未找到壁纸库') -and $src.Contains('-WallpaperDir 指定目录') -and $src.Contains('壁纸库未找到')) ''
+Add-Item '静态' '位图资源释放加固（Load-Bitmap finally / ImageAttributes 兜底释放）' ((($src -match '(?s)function Load-Bitmap.*?finally')) -and $src.Contains('if ($ia) { try { $ia.Dispose() } catch { } }')) ''
+
+# ============ 2. -List 命令行 ============
+try {
+    $listOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $Main -List
+    $listCode = $LASTEXITCODE
+    $listArr = @($listOut)
+    Add-Item '命令行' '-List 正常列出 70 套风格' ($listCode -eq 0 -and $listArr.Count -ge 70 -and ([string]$listArr[0]) -match '70') ("exit=$listCode lines=$($listArr.Count)")
+}
+catch { Add-Item '命令行' '-List 正常列出 70 套风格' $false $_.Exception.Message }
+
+# 第三轮：缺失壁纸库 + -WallpaperDir 覆盖时 -Snapshot 应正常输出（同时验证 -Snapshot 只读不提权路径）
+$missPng = Join-Path $env:TEMP ('txw_test_missinglib_' + $PID + '.png')
+$missDir = Join-Path $env:TEMP ('txw_test_no_gallery_' + $PID)
+try {
+    Remove-Item -LiteralPath $missPng -Force -ErrorAction SilentlyContinue
+    $missArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', $Main, '-Snapshot', $missPng, '-SnapMode', 'wall', '-WallpaperDir', $missDir)
+    $missOut = & powershell.exe @missArgs 2>&1
+    $missCode = $LASTEXITCODE
+    $missSize = 0
+    if (Test-Path -LiteralPath $missPng) { $missSize = (Get-Item -LiteralPath $missPng).Length }
+    Add-Item '命令行' '缺失壁纸库 + -WallpaperDir 覆盖时 -Snapshot 正常输出' ($missCode -eq 0 -and $missSize -gt 10000) ("exit=$missCode size=$missSize")
+}
+catch { Add-Item '命令行' '缺失壁纸库 + -WallpaperDir 覆盖时 -Snapshot 正常输出' $false $_.Exception.Message }
+finally {
+    foreach ($f in @($missPng, ($missPng + '.err.txt'))) {
+        try { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } } catch { }
+    }
+}
+
+# 第三轮：非法参数应在提权/启动 GUI 前被拒绝（非法的 -SnapFilter；-Apply 引号校验见静态断言）
+try {
+    $psiBad = New-Object System.Diagnostics.ProcessStartInfo
+    $psiBad.FileName = 'powershell.exe'
+    $psiBad.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + $Main + '" -SnapFilter INVALID'
+    $psiBad.UseShellExecute = $false
+    $psiBad.RedirectStandardOutput = $true
+    $psiBad.RedirectStandardError = $true
+    $procBad = [System.Diagnostics.Process]::Start($psiBad)
+    $badOutText = $procBad.StandardOutput.ReadToEnd()
+    $badErrText = $procBad.StandardError.ReadToEnd()
+    $procBad.WaitForExit()
+    $badCode = $procBad.ExitCode
+    $badText = $badOutText + "`n" + $badErrText
+    Add-Item '命令行' '非法 -SnapFilter 参数被拒绝且不启动 GUI' ($badCode -ne 0 -and $badText -match '-SnapFilter') ("exit=$badCode")
+}
+catch { Add-Item '命令行' '非法 -SnapFilter 参数被拒绝且不启动 GUI' $false $_.Exception.Message }
+
+# ============ 3. 运行时功能测试（注入钩子到临时副本） ============
+$anchor = '[void]$form.ShowDialog()'
+if (-not $src.Contains($anchor)) { Add-Item '运行时' '找到注入锚点' $false '' }
+else {
+    Add-Item '运行时' '找到注入锚点' $true ''
+    $hook = @'
+
+# ======================= TXW 自动化测试钩子（仅注入临时副本） =======================
+$form.Add_Shown({
+    $testOut = $env:TXW_TEST_OUT
+    if (-not $testOut) { return }
+    $script:__tRes = New-Object System.Collections.ArrayList
+    function __T([string]$name, [bool]$ok, [string]$detail = '') {
+        [void]$script:__tRes.Add([pscustomobject]@{ Name = $name; Pass = [bool]$ok; Detail = [string]$detail })
+    }
+    function __Shot([string]$file) {
+        try {
+            # 空状态卡片是窗体顶层叠加层，DrawToBitmap 抓不到 Z 序，只能截真实屏幕；
+            # 非 DPI 感知进程在 150% 缩放下坐标会错位，先把窗体临时移到 (0,0) 再截客户区，截完还原。
+            $oldLoc = $form.Location
+            $oldTop = $form.TopMost
+            $form.Location = New-Object System.Drawing.Point(0, 0)
+            $form.TopMost = $true
+            $form.Activate()
+            [System.Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 260
+            $r = $form.RectangleToScreen($form.ClientRectangle)
+            # 非 DPI 感知进程里坐标被系统虚拟化，而 CopyFromScreen 读的是物理像素：按系统 DPI 缩放换算成物理矩形
+            $scale = 1.0
+            try {
+                # 非 DPI 感知进程里 Screen 返回逻辑分辨率（2560×1440），而 CopyFromScreen 读物理像素（3840×2160）
+                $vw = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width
+                $vc = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.CurrentHorizontalResolution -gt 0 } | Sort-Object CurrentHorizontalResolution -Descending | Select-Object -First 1
+                if ($vc -and $vw -gt 0) {
+                    $s = [double]$vc.CurrentHorizontalResolution / [double]$vw
+                    if ($s -gt 1.0 -and $s -lt 4.0) { $scale = $s }
+                }
+            }
+            catch { }
+            $bw = [int]($form.ClientSize.Width * $scale); $bh = [int]($form.ClientSize.Height * $scale)
+            $px = [int]($r.X * $scale); $py = [int]($r.Y * $scale)
+            $bmp = New-Object System.Drawing.Bitmap($bw, $bh)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen((New-Object System.Drawing.Point($px, $py)), [System.Drawing.Point]::Empty, (New-Object System.Drawing.Size($bw, $bh)))
+            $g.Dispose()
+            $bmp.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            $form.TopMost = $oldTop
+            $form.Location = $oldLoc
+            return $true
+        }
+        catch { return $false }
+    }
+    try {
+        # ---- 3.1 空闲预热 + 启动状态 ----
+        $wt = [System.Diagnostics.Stopwatch]::StartNew()
+        while (-not $script:WallBuilt -and $wt.ElapsedMilliseconds -lt 6000) {
+            [System.Windows.Forms.Application]::DoEvents()
+            Start-Sleep -Milliseconds 15
+        }
+        __T '空闲分片预热在 6s 内建完 135 张壁纸卡片' ([bool]$script:WallBuilt -and $script:WallCards.Count -eq 135 -and $script:WallSets.Count -eq 135) ("built=$($script:WallBuilt) cards=$($script:WallCards.Count) ms=$($wt.ElapsedMilliseconds)")
+        __T '启动后处于图标模式' ($script:Mode -eq 'icons' -and $content.Visible -and -not $wallPanel.Visible) "mode=$($script:Mode)"
+        __T '窗口标题 田曦薇 · 风格馆' ($form.Text -eq '田曦薇 · 风格馆') $form.Text
+        __T '窗口客户区 1260×840' ($form.ClientSize.Width -eq 1260 -and $form.ClientSize.Height -eq 840) "$($form.ClientSize.Width)x$($form.ClientSize.Height)"
+        __T '模式分段按钮文案为 图标 / 壁纸' ($btnModeIcons.Text -eq '图标' -and $btnModeWall.Text -eq '壁纸') "$($btnModeIcons.Text)/$($btnModeWall.Text)"
+        __T '搜索占位文案为 搜索图标 / 壁纸…' ($script:PhText -eq '搜索图标 / 壁纸…') $script:PhText
+        __T '右上角三按钮文案为 随机 / 壁纸库 / 图标包' ($btnRandom.Text -eq '随机' -and $btnWallDir.Text -eq '壁纸库' -and $btnPacks.Text -eq '图标包') "$($btnRandom.Text)/$($btnWallDir.Text)/$($btnPacks.Text)"
+        __T '右上角三按钮尺寸一致 64×32' ($btnRandom.Width -eq 64 -and $btnRandom.Height -eq 32 -and $btnWallDir.Size -eq $btnRandom.Size -and $btnPacks.Size -eq $btnRandom.Size) "$($btnRandom.Size) $($btnWallDir.Size) $($btnPacks.Size)"
+        __T '右上角三按钮 8px 等距' ((($btnWallDir.Left - $btnRandom.Right) -eq 8) -and (($btnPacks.Left - $btnWallDir.Right) -eq 8)) "$($btnWallDir.Left)-$($btnRandom.Right) / $($btnPacks.Left)-$($btnWallDir.Right)"
+        $stack = New-Object System.Collections.Stack
+        $stack.Push($form)
+        $dupCnt = 0
+        while ($stack.Count -gt 0) {
+            $c = $stack.Pop()
+            if ($c -is [System.Windows.Forms.Label] -and $c.Visible -and ([string]$c.Text -match '田曦薇')) { $dupCnt++ }
+            foreach ($ch in $c.Controls) { $stack.Push($ch) }
+        }
+        __T '页内没有重复的「田曦薇」大标题' ($dupCnt -eq 0) "visibleLabels=$dupCnt"
+        $expectLib = Join-Path ([Environment]::GetFolderPath('MyPictures')) '田曦薇壁纸库'
+        __T '壁纸库默认解析到 图片\田曦薇壁纸库（已知文件夹）' ($WallpaperLib -eq $expectLib) $WallpaperLib
+        $expectData = Join-Path $env:LOCALAPPDATA 'TianXiweiStyleGallery'
+        __T '状态与日志文件位于 LocalAppData\TianXiweiStyleGallery' ($script:WallStateFile -eq (Join-Path $expectData 'wall_state.json') -and $script:LogFile -eq (Join-Path $expectData 'app.log')) "$($script:WallStateFile) | $($script:LogFile)"
+
+        # ---- 3.2 图标卡片 / 筛选 / 搜索 / 空状态 ----
+        __T '图标卡片 71 张（70 套 + Windows 默认）' ($script:CardPanels.Count -eq 71) "count=$($script:CardPanels.Count)"
+        __T '图标计数文案 显示 71 / 71 套' ($lblCount.Text -eq '显示 71 / 71 套') $lblCount.Text
+        __T '图标分类标签 12 个' ($script:TabButtons.Count -eq 12) "count=$($script:TabButtons.Count)"
+        $tabOk = (@($script:TabButtons | Where-Object { $_.Text -eq '古风 5' }).Count -eq 1) -and (@($script:TabButtons | Where-Object { $_.Text -eq 'Windows 默认' }).Count -eq 1)
+        __T '图标分类标签含 古风 5 / Windows 默认' $tabOk (($script:TabButtons | ForEach-Object { $_.Text }) -join '|')
+        $script:Filter = '01'; Update-Filter
+        $vis = @($script:CardPanels | Where-Object { $_.Panel.Visible }).Count
+        __T '图标筛选 古风(01) → 5 套' ($vis -eq 5 -and $lblCount.Text -eq '显示 5 / 71 套') "vis=$vis $($lblCount.Text)"
+        $script:Filter = 'default'; Update-Filter
+        $vis = @($script:CardPanels | Where-Object { $_.Panel.Visible }).Count
+        __T '图标筛选 Windows 默认 → 1 套' ($vis -eq 1) "vis=$vis"
+        $script:Filter = 'all'; Update-Filter
+        $script:PhActive = $false
+        $txtSearch.Text = '古风'; Update-Filter
+        $vis = @($script:CardPanels | Where-Object { $_.Panel.Visible }).Count
+        $expectHit = @($script:CardPanels | Where-Object { $_.Hay.Contains('古风') }).Count
+        __T '图标搜索 古风 → 与 Hay 命中数一致（含扩展名/分类关键词）' ($expectHit -ge 5 -and $vis -eq $expectHit -and $lblCount.Text -eq ('显示 ' + $expectHit + ' / 71 套')) "vis=$vis expect=$expectHit $($lblCount.Text)"
+        $txtSearch.Text = 'zzzzzz'; Update-Filter
+        __T '图标无结果 → 计数 0' ($lblCount.Text -eq '显示 0 / 71 套') $lblCount.Text
+        __T '图标无结果 → 空状态卡片显示且文案正确' ($emptyPanel.Visible -and $lblEmptyTitle.Text -eq '没有找到匹配的图标' -and $lblEmptyHint.Text -match '清空搜索') "visible=$($emptyPanel.Visible) title=$($lblEmptyTitle.Text)"
+        $shot1 = __Shot (Join-Path $env:TXW_TEST_SHOT '空状态_图标.png')
+        $txtSearch.Text = ''; Update-Filter
+        __T '图标清空搜索 → 恢复 71 套且空状态隐藏' ($lblCount.Text -eq '显示 71 / 71 套' -and -not $emptyPanel.Visible) "$($lblCount.Text) emptyVis=$($emptyPanel.Visible)"
+        # Esc：搜索框有内容时先清空搜索，不关闭窗口
+        $escOk = $false; $escDetail = ''
+        try {
+            $form.Activate()
+            $txtSearch.Focus()
+            [System.Windows.Forms.Application]::DoEvents()
+            $script:PhActive = $false
+            $txtSearch.Text = 'zzzzzz'; Update-Filter
+            $focusedBefore = $txtSearch.Focused
+            if (-not ('TxwKeyHelper' -as [type])) {
+                Add-Type -TypeDefinition 'using System.Reflection; using System.Windows.Forms; public static class TxwKeyHelper { public static void RaiseKeyDown(Form f, Keys key) { var m = typeof(Form).GetMethod("OnKeyDown", BindingFlags.Instance | BindingFlags.NonPublic); m.Invoke(f, new object[] { new KeyEventArgs(key) }); } }' -ReferencedAssemblies 'System.Windows.Forms'
+            }
+            [TxwKeyHelper]::RaiseKeyDown($form, [System.Windows.Forms.Keys]::Escape)
+            [System.Windows.Forms.Application]::DoEvents()
+            $escOk = ($focusedBefore -and (-not $form.IsDisposed) -and $txtSearch.Text -eq '' -and $lblCount.Text -eq '显示 71 / 71 套')
+            $escDetail = "focus=$focusedBefore text='$($txtSearch.Text)' count=$($lblCount.Text)"
+        }
+        catch { $escDetail = $_.Exception.Message }
+        if (-not $form.IsDisposed) { $script:PhActive = $false; $txtSearch.Text = ''; Update-Filter }
+        __T '搜索框有内容时 Esc 先清空搜索且不关闭窗口' $escOk $escDetail
+
+        # ---- 3.3 切到壁纸模式 ----
+        Set-Mode 'wall'
+        [System.Windows.Forms.Application]::DoEvents()
+        __T '切换壁纸模式成功' ($script:Mode -eq 'wall' -and $wallPanel.Visible -and -not $content.Visible) "mode=$($script:Mode)"
+        __T '默认壁纸筛选为 ALL（全部）' ($script:WallFilter -eq 'ALL') $script:WallFilter
+        $wtab = ($script:WallTabButtons | ForEach-Object { $_.Text }) -join '|'
+        __T '壁纸分类标签：全部135/横屏电脑10/竖屏手机18/全部高清28/旧版精选107' ($wtab -eq '全部 135|横屏电脑 10|竖屏手机 18|全部高清 28|旧版精选 107') $wtab
+        __T '壁纸默认计数 显示 135 / 135 套 · 1349 张' ($lblCount.Text -eq '显示 135 / 135 套 · 1349 张') $lblCount.Text
+        $wallVis = @($script:WallCards | Where-Object { $_.Panel.Visible }).Count
+        __T '壁纸卡片 135 张全部可见' ($script:WallCards.Count -eq 135 -and $wallVis -eq 135) "cards=$($script:WallCards.Count) vis=$wallVis"
+        __T '默认选中首套 D001' ($script:SelSid -eq 'D001' -and $script:SelSet -ne $null) "SelSid=$($script:SelSid)"
+        __T '选中标题与序号文案' ($lblWallTitle.Text -like 'D001*' -and $lblImgIdx.Text -match '^第 \d+ / \d+ 张$') "$($lblWallTitle.Text) | $($lblImgIdx.Text)"
+        $pv = $wallPreview.Image
+        __T '预览图按预览框尺寸缩小解码（非 4K 原图）' ($pv -ne $null -and $pv.Width -le $wallPreview.Width -and $pv.Height -le $wallPreview.Height) ("img={0}x{1} box={2}x{3}" -f $pv.Width, $pv.Height, $wallPreview.Width, $wallPreview.Height)
+        $p1 = Get-PreviewBitmap $script:SelFullPath ([int]$wallPreview.Width) ([int]$wallPreview.Height)
+        __T '预览缓存命中返回同一 Bitmap 实例' ([object]::ReferenceEquals($p1, $wallPreview.Image)) ''
+        $swp = [System.Diagnostics.Stopwatch]::StartNew()
+        $p2 = Get-PreviewBitmap $script:SelFullPath ([int]$wallPreview.Width) ([int]$wallPreview.Height)
+        $swp.Stop()
+        __T '缓存命中耗时 ≤ 5ms' ($swp.ElapsedMilliseconds -le 5) "$($swp.ElapsedMilliseconds)ms"
+        __T 'D 类桌面/锁屏/同时/打开文件夹按钮全部可见' ($btnSetDesktop.Visible -and $btnSetLock.Visible -and $btnSetBoth.Visible -and $btnOpenSetFolder.Visible -and $btnWallRandom.Visible) ''
+        __T 'D 类随机按钮文案 随机一张设为桌面' ($btnWallRandom.Text -eq '随机一张设为桌面') $btnWallRandom.Text
+
+        # ---- 3.4 分类筛选与操作按钮 ----
+        $expect = @{ D = 10; P = 18; HD = 28; L = 107; ALL = 135 }
+        $tabOk = $true; $detail = ''
+        $pRandom = ''; $pBtns = $false
+        foreach ($k in @('D', 'P', 'HD', 'L', 'ALL')) {
+            $script:WallFilter = $k
+            Update-TabStyles $script:WallTabButtons $k
+            Update-WallFilter
+            $n = @($script:WallCards | Where-Object { $_.Panel.Visible }).Count
+            if ($n -ne $expect[$k]) { $tabOk = $false; $detail += "$k=$n " }
+            if ($k -eq 'P') {
+                $pRandom = [string]$btnWallRandom.Text
+                $pBtns = ($btnSetDesktop.Visible -and $btnSetLock.Visible -and $btnSetBoth.Visible -and $btnWallRandom.Visible)
+                if ($script:SelSet -eq $null -or [string]$script:SelSet.Cat -ne 'P') { $tabOk = $false; $detail += 'P选中不是P类 ' }
+            }
+        }
+        __T '壁纸分类筛选计数 D10/P18/HD28/L107/ALL135' $tabOk $detail
+        __T 'P 类三项操作按钮仍全部可见' $pBtns ''
+        __T 'P 类随机按钮文案为 随机一张设为锁屏' ($pRandom -eq '随机一张设为锁屏') $pRandom
+
+        # ---- 3.5 单图套 / 多图套翻页 ----
+        $single = $null
+        foreach ($s in $script:WallSets) { if ($s.Files.Count -eq 1) { $single = $s; break } }
+        if ($single) {
+            Select-WallSet $single.Id
+            __T '单图套上一张/下一张禁用' ((-not $btnPrevImg.Enabled) -and (-not $btnNextImg.Enabled)) "set=$($single.Id)"
+            __T '单图套序号为 第 1 / 1 张' ($lblImgIdx.Text -eq '第 1 / 1 张') $lblImgIdx.Text
+        }
+        else { __T '存在单图壁纸套' $false '未找到单图套' }
+        $multi = $null
+        foreach ($s in $script:WallSets) { if ($s.Files.Count -ge 2) { $multi = $s; break } }
+        if ($multi) {
+            Select-WallSet $multi.Id
+            __T '多图套上一张/下一张启用' ($btnPrevImg.Enabled -and $btnNextImg.Enabled) "set=$($multi.Id) files=$($multi.Files.Count)"
+        }
+        else { __T '存在多图壁纸套' $false '未找到多图套' }
+
+        # ---- 3.6 壁纸搜索与空状态 ----
+        $script:WallFilter = 'ALL'; Update-TabStyles $script:WallTabButtons 'ALL'; Update-WallFilter
+        $script:PhActive = $false
+        $txtSearch.Text = 'zzzzzz'; Update-WallFilter
+        __T '壁纸无结果 → 计数 0 / 135 套' ($lblCount.Text -like '显示 0 / 135 套*') $lblCount.Text
+        __T '壁纸无结果 → 空状态卡片显示且文案正确' ($emptyPanel.Visible -and $lblEmptyTitle.Text -eq '没有找到匹配的壁纸' -and $lblEmptyHint.Text -match '清空搜索') "visible=$($emptyPanel.Visible) title=$($lblEmptyTitle.Text)"
+        $shot2 = __Shot (Join-Path $env:TXW_TEST_SHOT '空状态_壁纸.png')
+        $txtSearch.Text = ''; Update-WallFilter
+        __T '壁纸清空搜索 → 恢复 135 套且空状态隐藏' ($lblCount.Text -eq '显示 135 / 135 套 · 1349 张' -and -not $emptyPanel.Visible) "$($lblCount.Text) emptyVis=$($emptyPanel.Visible)"
+        $txtSearch.Text = '海边'; Update-WallFilter
+        $nSearch = @($script:WallCards | Where-Object { $_.Panel.Visible }).Count
+        __T '壁纸关键词搜索 海边 → 命中 1~134 套' ($nSearch -ge 1 -and $nSearch -lt 135) "n=$nSearch"
+        $txtSearch.Text = ''; Update-WallFilter
+
+        # ---- 3.7 后端工具函数与缓存 ----
+        $saveLock = $script:CurLockPath; $saveLast = $script:LastLockWall
+        $script:CurLockPath = 'C:\Windows\Web\Screen\TxwLock_20261220_231007_753.jpg'
+        $script:LastLockWall = ''
+        $n1 = Get-LockShortName
+        $script:LastLockWall = (Join-Path $WallpaperLib '横屏电脑壁纸\x\D002_测试\02.jpg')
+        $n2 = Get-LockShortName
+        $script:CurLockPath = $saveLock; $script:LastLockWall = $saveLast
+        __T '锁屏短名：无状态记录时不暴露 TxwLock_ 文件名' ($n1 -eq '自定义锁屏图（12-20 23:10 设置）') $n1
+        __T '锁屏短名：有记录时映射为壁纸短名 D002/02.jpg' ($n2 -eq 'D002/02.jpg') $n2
+        $n3 = Get-ShortWallName (Join-Path $WallpaperLib '横屏电脑壁纸\a\D001_海边贝壳\01.jpg')
+        __T '桌面壁纸短名规则 D001/01.jpg' ($n3 -eq 'D001/01.jpg') $n3
+        $f1 = Get-UIFont 9; $f2 = Get-UIFont 9
+        __T '字体缓存复用同一 Font 实例' ([object]::ReferenceEquals($f1, $f2) -and $script:FontCache.Count -ge 1 -and $script:FontCache.Count -le 20) "cache=$($script:FontCache.Count)"
+        $rkBtn = [string]$btnRandom.RoundKey; $rkPv = [string]$wallPreview.RoundKey
+        __T '圆角 Region 缓存键（RoundKey）生效' (($rkBtn -match '^\d+x\d+r\d+$') -and ($rkPv -match '^\d+x\d+r\d+$')) "$rkBtn / $rkPv"
+
+        # 第三轮：集中日志 / 状态写入新路径 / 文件夹打开容错
+        $logOrig = $script:LogFile
+        $tmpLog = Join-Path $env:TEMP ('txw_test_log_' + $PID + '.log')
+        $logOk = $false; $logText = ''
+        try {
+            if (Test-Path -LiteralPath $tmpLog) { Remove-Item -LiteralPath $tmpLog -Force }
+            $script:LogFile = $tmpLog
+            Write-AppLog 'INFO' '运行时日志测试'
+            Write-AppLog 'ERROR' "多行`n消息"
+            if (Test-Path -LiteralPath $tmpLog) {
+                $logText = [System.IO.File]::ReadAllText($tmpLog, [System.Text.Encoding]::UTF8)
+                $logOk = ($logText -match '\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] \[INFO\] 运行时日志测试') -and ($logText -match '\[ERROR\] 多行 \| 消息')
+            }
+        }
+        catch { $logText = $_.Exception.Message }
+        finally {
+            $script:LogFile = $logOrig
+            try { if ((Test-Path -LiteralPath $tmpLog) -and ([System.IO.Path]::GetFileName($tmpLog) -like 'txw_test_log_*.log')) { Remove-Item -LiteralPath $tmpLog -Force } } catch { }
+        }
+        __T 'Write-AppLog 写入带时间戳/级别日志并折叠换行' $logOk (($logText -replace "`n", ' / ').Trim())
+
+        $stateOrig = $script:WallStateFile; $lockOrig = $script:LastLockWall
+        $tmpStateDir = Join-Path $env:TEMP ('txw_test_state_' + $PID)
+        $stateOk = $false; $stateDetail = ''
+        try {
+            $tmpRootFull = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
+            $tmpStateFull = [System.IO.Path]::GetFullPath($tmpStateDir)
+            if (-not $tmpStateFull.StartsWith($tmpRootFull, [System.StringComparison]::OrdinalIgnoreCase)) { throw '临时状态目录路径异常' }
+            $script:WallStateFile = Join-Path $tmpStateDir 'sub\wall_state.json'
+            Save-LockWallState 'C:\Test\D001\01.jpg'
+            $exists = Test-Path -LiteralPath $script:WallStateFile
+            $obj = $null
+            if ($exists) { $obj = Get-Content -LiteralPath $script:WallStateFile -Raw -Encoding UTF8 | ConvertFrom-Json }
+            $stateOk = ($exists -and $obj -and ([string]$obj.lock -eq 'C:\Test\D001\01.jpg') -and [bool]$obj.updated -and ($script:LastLockWall -eq 'C:\Test\D001\01.jpg'))
+            $stateDetail = "exists=$exists lock=$($obj.lock) updated=$($obj.updated)"
+        }
+        catch { $stateDetail = $_.Exception.Message }
+        finally {
+            $script:WallStateFile = $stateOrig; $script:LastLockWall = $lockOrig
+            try { if ((Test-Path -LiteralPath $tmpStateDir) -and ([System.IO.Path]::GetFileName($tmpStateDir) -like 'txw_test_state_*')) { Remove-Item -LiteralPath $tmpStateDir -Recurse -Force } } catch { }
+        }
+        __T 'Save-LockWallState 自动建目录并写入状态（新路径）' $stateOk $stateDetail
+        $missingExplorer = Join-Path $env:TEMP ('txw_missing_dir_' + $PID)
+        __T 'Open-InExplorer 对不存在目录安全返回 false' (-not (Open-InExplorer $missingExplorer)) $missingExplorer
+
+        # 预览缓存 LRU 上限：额外加载 17 张不同图片后仍 ≤ 16
+        $cands = New-Object System.Collections.ArrayList
+        foreach ($s in $script:WallSets) {
+            foreach ($f in $s.Files) {
+                if ($cands.Count -lt 17) { [void]$cands.Add((Join-Path $WallpaperLib (Join-Path $s.Dir $f))) }
+            }
+            if ($cands.Count -ge 17) { break }
+        }
+        $okLoad = $true
+        foreach ($p in $cands) { $b = Get-PreviewBitmap $p 160 120; if (-not $b) { $okLoad = $false } }
+        __T '预览缓存 LRU 淘汰：加载 17 张后容量 ≤ 16' ($okLoad -and $script:PreviewCache.Count -le 16) "count=$($script:PreviewCache.Count) loadOk=$okLoad"
+        $wallAfter = $wallPreview.Image
+        __T '淘汰缓存时不会 Dispose 当前预览图' ($wallAfter -ne $null) ''
+
+        # ---- 3.8 模式往返 ----
+        __T '空状态_图标 截图成功' $shot1 (Join-Path $env:TXW_TEST_SHOT '空状态_图标.png')
+        __T '空状态_壁纸 截图成功' $shot2 (Join-Path $env:TXW_TEST_SHOT '空状态_壁纸.png')
+        Set-Mode 'icons'
+        [System.Windows.Forms.Application]::DoEvents()
+        __T '返回图标模式正常' ($script:Mode -eq 'icons' -and $content.Visible -and -not $wallPanel.Visible -and $lblCount.Text -eq '显示 71 / 71 套') "$($lblCount.Text)"
+        Set-Mode 'wall'
+        [System.Windows.Forms.Application]::DoEvents()
+        __T '再次切入壁纸模式正常' ($script:Mode -eq 'wall' -and $lblCount.Text -eq '显示 135 / 135 套 · 1349 张') "$($lblCount.Text)"
+        __T '切回壁纸模式后已选壁纸仍保留' ($script:SelSet -ne $null -and [bool]$script:SelSid) "SelSid=$($script:SelSid)"
+    }
+    catch {
+        __T '测试钩子执行未抛异常' $false ($_.Exception.Message + ' @ ' + $_.InvocationInfo.ScriptLineNumber)
+    }
+    try {
+        $pass = @($script:__tRes | Where-Object { $_.Pass }).Count
+        $payload = [pscustomobject]@{ Total = $script:__tRes.Count; Passed = $pass; Failed = ($script:__tRes.Count - $pass); Items = $script:__tRes; FinishedAt = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') }
+        [System.IO.File]::WriteAllText($testOut, ($payload | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+    }
+    catch { }
+    try { $form.TopMost = $false } catch { }
+    $form.Close()
+})
+'@
+    # 副本必须与主脚本同目录：脚本以 $PSScriptRoot 定位 themes_v2.json / packs / ui_icons
+    $tmpFile = Join-Path $Root ('_txw_test_run_' + $PID + '.ps1')
+    $fullTmp = [System.IO.Path]::GetFullPath($tmpFile)
+    $rootFull = [System.IO.Path]::GetFullPath($Root)
+    if (-not $fullTmp.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) { throw '测试副本路径异常' }
+    $injected = $src.Replace($anchor, $hook + "`n" + $anchor)
+    [System.IO.File]::WriteAllText($fullTmp, $injected, (New-Object System.Text.UTF8Encoding($true)))
+    $env:TXW_TEST_OUT = $JsonOut
+    $env:TXW_TEST_SHOT = $ShotDir
+    try {
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = 'powershell.exe'
+        $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + $fullTmp + '"'
+        $psi.UseShellExecute = $false
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        if (-not $proc.WaitForExit(150000)) {
+            try { $proc.Kill() } catch { }
+            Add-Item '运行时' '测试进程在 150s 内结束' $false '超时被终止'
+        }
+        else {
+            Add-Item '运行时' '测试进程正常退出' ($proc.ExitCode -eq 0) ("exit=" + $proc.ExitCode)
+        }
+    }
+    finally {
+        Remove-Item Env:\TXW_TEST_OUT -ErrorAction SilentlyContinue
+        Remove-Item Env:\TXW_TEST_SHOT -ErrorAction SilentlyContinue
+        if (-not $KeepTemp) {
+            try { if ((Test-Path -LiteralPath $fullTmp) -and ([System.IO.Path]::GetFileName($fullTmp) -like '_txw_test_run_*.ps1')) { Remove-Item -LiteralPath $fullTmp -Force } } catch { }
+        }
+    }
+    if (Test-Path -LiteralPath $JsonOut) {
+        $rt = Get-Content -LiteralPath $JsonOut -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($it in $rt.Items) { Add-Item '运行时' ([string]$it.Name) ([bool]$it.Pass) ([string]$it.Detail) }
+    }
+    else { Add-Item '运行时' '读取运行时测试结果 JSON' $false '未生成 测试结果.json' }
+}
+
+# ============ 4. 汇总输出 ============
+$all = @($script:Items)
+$total = $all.Count; $passed = @($all | Where-Object { $_.Pass }).Count; $failed = $total - $passed
+$report = [pscustomobject]@{
+    Title     = '田曦薇 · 风格馆 自动化回归测试结果'
+    RunAt     = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+    Total     = $total
+    Passed    = $passed
+    Failed    = $failed
+    AllPassed = ($failed -eq 0)
+    Groups    = $all
+}
+[System.IO.File]::WriteAllText($JsonOut, ($report | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+
+foreach ($it in $all) {
+    $mark = if ($it.Pass) { '[PASS]' } else { '[FAIL]' }
+    $line = '{0} [{1}] {2}' -f $mark, $it.Group, $it.Name
+    if ($it.Detail) { $line += '  — ' + $it.Detail }
+    Write-Host $line -ForegroundColor $(if ($it.Pass) { 'Green' } else { 'Red' })
+}
+Write-Host ''
+Write-Host ('合计 {0} 项：通过 {1}，失败 {2}' -f $total, $passed, $failed) -ForegroundColor $(if ($failed -eq 0) { 'Green' } else { 'Red' })
+Write-Host ('结果已写入：' + $JsonOut)
+if ($failed -gt 0) { exit 1 }
