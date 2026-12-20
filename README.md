@@ -67,10 +67,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\图标风格切�
 
 > **壁纸模式需要单独的壁纸库**：把 `田曦薇壁纸库` 放到 Windows「图片」文件夹（默认 `图片\田曦薇壁纸库`），或用 `-WallpaperDir <目录>` / 环境变量 `TXW_WALLPAPER_LIB` 指定。没有壁纸库时图标模式不受影响，壁纸模式会显示「未找到壁纸库」空状态。
 
-### 方式二：从仓库克隆（需要仓库访问权限）
+### 方式二：从仓库克隆
+
+仓库已公开，可直接通过 HTTPS 克隆（无需配置 SSH Key）：
 
 ```powershell
-git clone git@github.com:Jinny168/vivian-tian-xiwei-style-gallery.git
+git clone https://github.com/Jinny168/vivian-tian-xiwei-style-gallery.git
 cd vivian-tian-xiwei-style-gallery
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\图标风格切换器_v2.ps1"
 ```
@@ -316,6 +318,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\测试\回归测
 
 ## 许可与声明
 
-- 本仓库目前为**私有仓库**，尚未声明开源许可证（All Rights Reserved）。如需公开或再分发，请先补充 `LICENSE` 并确认 `packs/` 内图标素材与壁纸素材的授权范围。
-- 图标与壁纸素材版权归各自原作者/权利人所有；本项目仅用于个人学习、桌面美化与工程实践，不提供任何在线素材下载。
+- 本仓库已公开，欢迎田曦薇粉丝下载与个人桌面美化使用；除另有说明外，暂未声明开源许可证（All Rights Reserved）。如需二次分发、修改再发布或商业使用，请先确认 `packs/` 内图标素材与壁纸素材的授权范围并补充 `LICENSE`。
+- 图标与壁纸素材版权归各自原作者/权利人所有；本项目仅用于个人学习、桌面美化与工程实践，不提供任何在线素材下载；如权利人认为内容不当，可通过 Issue 联系调整或移除。
 - 自动化测试与脚本按现状提供，不附带明示或暗示的担保；修改系统图标/锁屏前请自行备份并保留还原方式。
