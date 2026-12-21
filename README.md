@@ -6,8 +6,8 @@
   <p>
     <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=flat-square&logo=windows11&logoColor=white" alt="Platform: Windows 10 | 11" />
     <img src="https://img.shields.io/badge/PowerShell-5.1-5391FE?style=flat-square&logo=powershell&logoColor=white" alt="PowerShell 5.1" />
-    <img src="https://img.shields.io/badge/Tests-117%20assertions-brightgreen?style=flat-square" alt="Tests: 117 assertions" />
-    <a href="../../releases/tag/v3.3.0"><img src="https://img.shields.io/badge/Release-v3.3.0-blue?style=flat-square" alt="Release: v3.3.0" /></a>
+    <img src="https://img.shields.io/badge/Tests-123%20assertions-brightgreen?style=flat-square" alt="Tests: 123 assertions" />
+    <a href="../../releases/tag/v3.3.1"><img src="https://img.shields.io/badge/Release-v3.3.1-blue?style=flat-square" alt="Release: v3.3.1" /></a>
   </p>
   <p>
     <a href="../../releases/latest"><strong>下载最新 Release</strong></a> ·
@@ -18,7 +18,7 @@
   </p>
 </div>
 
-> 面向 Windows 10/11 的桌面美化工具：在 **70 套图标风格**与 **135 套壁纸（1349 张）**之间快速切换，支持即时搜索、桌面/锁屏壁纸设置与一键恢复系统默认图标。**v3.3.0 起完整发行包内嵌壁纸库，下载解压后双击即用，无需再单独下载或导入壁纸库**；界面以普通权限运行，仅在切换图标或设置锁屏时按需弹出 UAC，支持 PerMonitorV2 跨显示器 DPI 自动重建、应用内导入壁纸库、设置记忆与双击启动，资源全部本地读取，不覆盖系统图标文件、不联网。
+> 面向 Windows 10/11 的桌面美化工具：在 **70 套图标风格**与 **135 套壁纸（1349 张）**之间快速切换，支持即时搜索、桌面/锁屏壁纸设置与一键恢复系统默认图标。**v3.3.0 起完整发行包内嵌壁纸库，下载解压后双击即用，无需再单独下载或导入壁纸库**；**v3.3.1 起自动体检 `Custom.theme`**，发现第三方美化工具写入的非标准 `.A`/`.W` 段会自动备份并修复（防止 explorer 在 DUI70/DirectUI 加载主题时崩溃）；界面以普通权限运行，仅在切换图标或设置锁屏时按需弹出 UAC，支持 PerMonitorV2 跨显示器 DPI 自动重建、应用内导入壁纸库、设置记忆与双击启动，资源全部本地读取，不覆盖系统图标文件、不联网。
 
 ---
 
@@ -57,7 +57,7 @@
 
 ### 方式一：下载 Release（推荐）
 
-1. 打开 [Releases](../../releases/latest)，下载最新完整发行包 `TianXiwei-Style-Gallery-v3.3.0.zip`（已内嵌 `田曦薇壁纸库/`，135 套 / 1349 张壁纸，单个压缩包约 950 MB）。
+1. 打开 [Releases](../../releases/latest)，下载最新完整发行包 `TianXiwei-Style-Gallery-v3.3.1.zip`（已内嵌 `田曦薇壁纸库/`，135 套 / 1349 张壁纸，单个压缩包约 950 MB）。
 2. 解压到任意可写目录（例如 `D:\Tools\TianXiweiStyleGallery`）；请确保解压后的目录结构与压缩包一致，`Start-Gallery.cmd`、`图标风格切换器_v2.ps1` 与 `田曦薇壁纸库\` 位于同一层。
 3. **双击 `Start-Gallery.cmd`** 即可启动（自动定位主脚本并隐藏 PowerShell 控制台）；也可以右键 `图标风格切换器_v2.ps1` → **使用 PowerShell 运行**，或在终端执行：
 
@@ -101,6 +101,7 @@ cd vivian-tian-xiwei-style-gallery
 | --- | --- |
 | 70 套图标风格 | 覆盖古风、新中式、杂志、复古、甜酷、清冷、元气、梦幻、红毯、日常 10 个分类；每套包含预览图与 9 类系统图标（回收站空/满、此电脑、用户文件、网络、控制面板、文件夹、C/D/E 盘） |
 | 一键还原默认 | 置顶「Windows · 默认图标」卡片，随时恢复系统原版 `imageres.dll` 图标，不覆盖系统文件 |
+| 主题文件体检 | v3.3.1 起切换图标与启动时自动检查 `%LOCALAPPDATA%\Microsoft\Windows\Themes\Custom.theme`；被第三方美化工具写成非标准 `.A`/`.W` 段或乱码值时先备份再修复（原编码写回、报告缺失资源）；也可用 `-RepairTheme` 手动执行，`-Doctor` 输出体检结果 |
 | 135 套壁纸 / 1349 张 | 支持全部、横屏电脑、竖屏手机、全部高清、旧版精选 5 个分类标签，张数实时统计；**v3.3.0 完整发行包已内嵌壁纸库，解压后打开即用** |
 | 桌面 + 锁屏完整链路 | 支持设为桌面壁纸、设为锁屏壁纸、同时设为桌面和锁屏；锁屏副本通过 `TxwLock_*.jpg` + `PersonalizationCSP` 设置 |
 | 最小权限架构 | v3.2.0 起界面始终以普通权限启动；切换图标风格仅临时提权写入注册表，随后由普通权限进程重启 `explorer.exe`；设置锁屏通过 `-SetLock` 辅助进程按需提权，结果经 `helper_result.json` 回传，取消 UAC 会给出明确提示 |
@@ -111,10 +112,10 @@ cd vivian-tian-xiwei-style-gallery
 | 即时搜索与筛选 | 搜索框输入即筛选（匹配标题、分类、标签）；卡片空状态为白色圆角提示卡；`Ctrl+F` / `Ctrl+E` 聚焦，`Esc` 先清空搜索再关闭窗口 |
 | 随机切换 | 「随机」按钮或 `F5`：图标模式随机应用一套风格；壁纸模式按当前分类目标随机（手机类 → 锁屏，其余 → 桌面） |
 | 单张浏览 | 壁纸预览区上一张/下一张（支持 `←` / `→`），单图套自动禁用翻页按钮 |
-| 降低使用门槛 | 完整发行包内嵌壁纸库，下载解压后双击 `Start-Gallery.cmd` 即用；底栏提供「使用帮助」「导入壁纸库」；`-Doctor` 一键输出 PowerShell/系统/权限/壁纸库来源/设置路径诊断；导入完成后自动进入壁纸模式「全部」分类 |
+| 降低使用门槛 | 完整发行包内嵌壁纸库，下载解压后双击 `Start-Gallery.cmd` 即用；底栏提供「使用帮助」「导入壁纸库」；`-Doctor` 一键输出 PowerShell/系统/权限/壁纸库来源/主题文件体检/设置路径诊断；导入完成后自动进入壁纸模式「全部」分类 |
 | 素材声明入口 | 底栏常驻「素材声明」可点击文字，一键打开 `壁纸库版权声明.md`；完整发行包与壁纸库分享包均附独立版权声明 |
 | 可移植与可诊断 | 壁纸库走参数/环境变量/已保存路径/程序内置/已知文件夹多级解析；状态、设置与日志写入 `%LOCALAPPDATA%\TianXiweiStyleGallery`；关键失败路径写日志并 256KB 轮转 |
-| 自动化回归 | 静态 35 + 命令行 7 + 运行时 75 条断言（含条件分支），覆盖最小权限参数/辅助结果、DPI 感知模式、设置往返、ZIP 导入 / Zip Slip / 重复导入事务替换、内置壁纸库自动识别与优先级、`-Doctor` 来源诊断、底栏布局、空状态圆角与操作、缓存与核心交互 |
+| 自动化回归 | 静态 38 + 命令行 10 + 运行时 75 条断言（含条件分支），覆盖最小权限参数/辅助结果、DPI 感知模式、设置往返、ZIP 导入 / Zip Slip / 重复导入事务替换、内置壁纸库自动识别与优先级、`-Doctor` 来源诊断与主题文件体检、`-RepairTheme` 修复/幂等/参数互斥、底栏布局、空状态圆角与操作、缓存与核心交互 |
 
 ## 使用指南
 
@@ -171,14 +172,15 @@ cd vivian-tian-xiwei-style-gallery
 | `-Snapshot` | PNG 路径 | 导出界面预览图（只读、不提权、不读写设置，开发与文档用） | `-Snapshot .\preview.png -SnapMode wall` |
 | `-WallpaperDir` | 目录路径 | 指定壁纸库目录，覆盖默认已知文件夹与已保存路径 | `-WallpaperDir D:\Wallpapers\田曦薇壁纸库` |
 | `-ImportWallpaper` | ZIP / 文件夹 / 清单 JSON 路径 | 导入壁纸库并写入 settings.json；ZIP 自动安全解压到 `图片\田曦薇壁纸库`；适合脚本化安装 | `-ImportWallpaper .\TianXiwei-Wallpaper-Library-v1.0.zip` |
-| `-Doctor` | — | 输出版本、PowerShell/CLR、系统、当前是否管理员、壁纸库路径/来源/状态、设置/日志路径并退出（完整发行包显示「壁纸库来源：程序内置（完整版）」） | `-Doctor` |
+| `-Doctor` | — | 输出版本、PowerShell/CLR、系统、当前是否管理员、壁纸库路径/来源/状态、主题文件体检、设置/日志路径并退出（完整发行包显示「壁纸库来源：程序内置（完整版）」） | `-Doctor` |
+| `-RepairTheme` | — | 体检并修复 `%LOCALAPPDATA%\Microsoft\Windows\Themes\Custom.theme` 的非标准 `.A`/`.W` 段与乱码值：先备份再按原编码原子写回，输出移除段数与缺失资源；只读语义、不读写用户设置、无需管理员 | `-RepairTheme` |
 | `-SetLock` | 图片路径 | 供 GUI/脚本调用的锁屏辅助入口；非管理员时自动 UAC 提权，管理员下执行并写入 `helper_result.json` | `-SetLock "D:\pic.jpg"` |
 | `-RegistryOnly` | — | 内部辅助参数：仅与 `-Apply` 连用，只写图标注册表、不重启资源管理器（由非提权父进程负责刷新） | `-Apply D001 -RegistryOnly` |
 
 - 环境变量 `TXW_WALLPAPER_LIB` 可作为 `-WallpaperDir` 的替代（参数优先级最高）。
 - v3.2.0 起常规 GUI 启动**不再整进程提权**：界面以普通权限运行；`-Apply` 在非管理员下通过 UAC 启动带 `-RegistryOnly` 的临时辅助进程写注册表，再由普通权限父进程执行 `ie4uinit` 与重启资源管理器；设置锁屏通过 `-SetLock` 辅助进程完成。
-- `-Snapshot`、`-List`、`-Doctor` 不触发提权；`-Snapshot` / `-List` / `-Apply` / `-SetLock` 不读写真实 `settings.json`；`-Doctor` 与 `-ImportWallpaper` 只读加载真实设置（`-ImportWallpaper` 仅更新 `wallpaperLib` 并保留既有模式/筛选/窗口字段）；测试环境变量 `TXW_TEST_OUT` 禁用界面自动保存。
-- 启动前校验危险/非法参数与互斥组合：`-Apply` / `-SetLock` / `-ImportWallpaper` / `-WallpaperDir` 含引号或换行、`-SnapMode` 非 `icons|wall`、`-SnapFilter` 非枚举值、`-SnapSet` 含非法字符、`-RegistryOnly` 未搭配 `-Apply`、多个操作参数同时使用等会直接报错退出。
+- `-Snapshot`、`-List`、`-Doctor`、`-RepairTheme` 不触发提权；`-Snapshot` / `-List` / `-Apply` / `-SetLock` / `-RepairTheme` 不读写真实 `settings.json`；`-Doctor` 与 `-ImportWallpaper` 只读加载真实设置（`-ImportWallpaper` 仅更新 `wallpaperLib` 并保留既有模式/筛选/窗口字段）；测试环境变量 `TXW_TEST_OUT` 禁用界面自动保存与自动主题修复，`TXW_THEME_FILE` 可覆盖主题文件路径（仅测试用）。
+- 启动前校验危险/非法参数与互斥组合：`-Apply` / `-SetLock` / `-ImportWallpaper` / `-WallpaperDir` 含引号或换行、`-SnapMode` 非 `icons|wall`、`-SnapFilter` 非枚举值、`-SnapSet` 含非法字符、`-RegistryOnly` 未搭配 `-Apply`、`-RepairTheme` 与其他操作同时使用等会直接报错退出。
 
 ### 常用示例
 
@@ -195,8 +197,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\图标风格切换器
 # 导出界面预览（不提权，只读）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\图标风格切换器_v2.ps1" -Snapshot ".\预览图\界面预览_图标模式.png"
 
-# 环境诊断（版本、PowerShell、权限、壁纸库与日志路径）
+# 环境诊断（版本、PowerShell、权限、壁纸库、主题文件体检与日志路径）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\图标风格切换器_v2.ps1" -Doctor
+
+# 修复被第三方美化工具写坏的主题文件（非标准 .A/.W 段；自动备份原文件）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\图标风格切换器_v2.ps1" -RepairTheme
 
 # 命令行导入下载的壁纸库分享包 ZIP（自动解压到 图片\田曦薇壁纸库）
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\图标风格切换器_v2.ps1" -ImportWallpaper ".\TianXiwei-Wallpaper-Library-v1.0.zip"
@@ -214,6 +219,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\图标风格切换器
 | 运行日志 | `%LOCALAPPDATA%\TianXiweiStyleGallery\app.log` | 带时间戳与级别；超过 256KB 轮转为 `app.log.old` |
 | 图标风格清单 | `themes_v2.json` | 70 套风格 ID、名称、分类、预览图相对路径 |
 | 图标包 | `packs\<ID>\` | 每套预览图 + 9 个 `.ico` 图标文件 |
+| 系统主题文件 | `%LOCALAPPDATA%\Microsoft\Windows\Themes\Custom.theme` | 由 Windows 维护；v3.3.1 起切换图标与启动时自动体检，含非标准 `.A`/`.W` 段或乱码值时先备份（`Custom.theme.bak-yyyyMMdd-HHmmss`）再修复；`-RepairTheme` 可手动执行 |
 
 ## 项目结构
 
@@ -230,7 +236,8 @@ IconStyles/
 ├─ README.md
 ├─ CHANGELOG.md              # 版本更新记录（Keep a Changelog 风格）
 ├─ 壁纸库版权声明.md          # 内嵌壁纸库、分享包与壁纸素材的版权/个人使用声明
-├─ v3.3.0_迭代升级报告.md      # 本轮壁纸库内嵌完整发行包与下载即用记录
+├─ v3.3.1_主题文件异常修复报告.md # 本轮 Custom.theme 非标准 .A/.W 段修复记录
+├─ v3.3.0_迭代升级报告.md      # 上一轮壁纸库内嵌完整发行包与下载即用记录
 ├─ v3.2.0_迭代升级报告.md      # 最小权限、跨屏 DPI、导入与设置记忆记录
 ├─ v3.1.0_迭代升级报告.md      # 上一轮高 DPI 适配、壁纸库分享与测试记录
 ├─ 审计与优化报告.md          # 第二轮：前后端审计与性能基准
@@ -274,22 +281,29 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\测试\回归测
 
 | 分组 | 断言数 | 覆盖内容 |
 | --- | ---: | --- |
-| 静态检查 | 35 | UTF-8 BOM / LF / AST 语法、规范残留、懒加载与缓存机制、无硬编码用户目录、路径解析、内置壁纸库解析与来源标记、日志与状态迁移、普通权限 + 按需提权辅助、PerMonitorV2/防循环、settings 往返、ZIP 导入 / Zip Slip、帮助/诊断/双击启动脚本、CLI 校验等 |
-| 命令行 | 7 | `-List` 输出 70 套风格、缺失壁纸库 `-Snapshot`、非法 `-SnapFilter`、`-Doctor`（含壁纸库来源）、程序目录内置壁纸库 `-Doctor` 自动识别、隔离 LocalAppData 下 `-ImportWallpaper` 写设置、`-RegistryOnly` 未搭配 `-Apply` 被拒绝 |
+| 静态检查 | 38 | UTF-8 BOM / LF / AST 语法、规范残留、懒加载与缓存机制、无硬编码用户目录、路径解析、内置壁纸库解析与来源标记、主题文件体检/修复函数与自动触发点、日志与状态迁移、普通权限 + 按需提权辅助、PerMonitorV2/防循环、settings 往返、ZIP 导入 / Zip Slip、帮助/诊断/双击启动脚本、CLI 校验等 |
+| 命令行 | 10 | `-List` 输出 70 套风格、缺失壁纸库 `-Snapshot`、非法 `-SnapFilter`、`-Doctor`（含壁纸库来源与主题文件体检）、程序目录内置壁纸库 `-Doctor` 自动识别、隔离 LocalAppData 下 `-ImportWallpaper` 写设置、`-RepairTheme` 清理 `.A`/`.W` 段与乱码值并备份 / 幂等 / 与 `-Doctor` 组合被拒绝、`-RegistryOnly` 未搭配 `-Apply` 被拒绝 |
 | 运行时 | 75 | 懒加载与预热、PerMonitorV2/DPI 缩放与窗口适配、底栏四入口不重叠、使用帮助、测试模式禁用设置、内置壁纸库优先于外部已知文件夹解析、筛选/搜索计数、空状态圆角与壁纸库导入按钮、预览缩放与 LRU、锁屏短名、字体/圆角缓存、settings 往返、ZIP 导入 / Zip Slip 拦截 / 绝对路径与盘符条目拦截 / 重复导入备份清理、模式往返、`Write-AppLog`、`Save-LockWallState`、Esc 清空搜索等（条件分支按环境执行） |
 
-- 最近结果：**Windows 5.1 + WinForms 实机回归 117 / 117 全部通过**（2026-12-21 09:02，Windows 11，单显示器 3840×2160 @150%，`DpiApi=permonitorv2`、启动 144 DPI；静态 35 + 命令行 7 + 运行时 75），详见 [测试/测试结果.json](测试/测试结果.json)。新增「完整发行包内置壁纸库解析优先级」与「`-Doctor` 自动识别程序目录内置壁纸库」断言。
+- 最近结果：**Windows 5.1 + WinForms 实机回归 123 / 123 全部通过**（2026-12-21 22:51，Windows 11，单显示器 3840×2160 @150%，`DpiApi=permonitorv2`、启动 144 DPI；静态 38 + 命令行 10 + 运行时 75），详见 [测试/测试结果.json](测试/测试结果.json)。新增主题文件体检/修复函数、自动触发点、`-Doctor` 主题文件行与 `-RepairTheme` 清理/幂等/互斥断言。
 - 额外构建验证：完整发行包解压到隔离目录后 `-Doctor` 直接识别内置壁纸库（135 套 / 1349 张，来源「程序内置（完整版）」），无需导入；`Start-Gallery.cmd` 隔离 `LOCALAPPDATA` 启动正常；跨显示器混合 DPI 的物理双屏拖动因当前环境为单显示器未能实机复现，仍建议双屏用户实测。
 - 构建/测试备注：`测试\回归测试.ps1` 在 Windows PowerShell 5.1 下发现 `$env:TEMP` 为 8.3 短路径（`ADMINI~1`），已用 `[IO.Path]::GetFullPath()` 归一化 ZIP 导入与内置壁纸库测试路径；`测试/截图/` 与 `预览图/` 已按 v3.3.0 实机画面重新生成。
 - 测试在 `_txw_test_run_*.ps1` 临时副本中注入断言钩子并自动清理；除 `-List` / `-Snapshot` / `-Doctor` 及隔离目录的导入/设置单测外，不调用任何修改系统壁纸、锁屏、图标或注册表的操作。
 - 测试脚本与主脚本统一保存为 **UTF-8 with BOM + LF**；`.gitattributes` 固定 LF 换行（`Start-Gallery.cmd` 使用 CRLF 与 ASCII）。
-- 质量审计历史：[审计与优化报告.md](审计与优化报告.md)（第二轮）、[深度审计计划.md](深度审计计划.md)、[对标与迭代升级报告.md](对标与迭代升级报告.md)（第三轮）、[v3.2.0_迭代升级报告.md](v3.2.0_迭代升级报告.md) 与 [v3.3.0_迭代升级报告.md](v3.3.0_迭代升级报告.md)（本轮）。
+- 质量审计历史：[审计与优化报告.md](审计与优化报告.md)（第二轮）、[深度审计计划.md](深度审计计划.md)、[对标与迭代升级报告.md](对标与迭代升级报告.md)（第三轮）、[v3.2.0_迭代升级报告.md](v3.2.0_迭代升级报告.md)、[v3.3.0_迭代升级报告.md](v3.3.0_迭代升级报告.md) 与 [v3.3.1_主题文件异常修复报告.md](v3.3.1_主题文件异常修复报告.md)。
 
 ## 更新记录与 Release
 
-- 当前版本：**v3.3.0**（2026-12-21，壁纸库内嵌完整发行包 · 下载解压打开即用）
+- 当前版本：**v3.3.1**（2026-12-21，主题文件体检与自动修复 · 修复第三方美化工具写坏 Custom.theme 导致的 DUI70 崩溃）
 - 下载：[最新 Release](../../releases/latest) ｜ 完整记录：[CHANGELOG.md](CHANGELOG.md)
 - 版本规范：遵循语义化版本（SemVer）`vMAJOR.MINOR.PATCH`；v3.3.0 起 Release 提供**单个完整运行包**（已内嵌壁纸库）与源码归档，无需再分别下载壁纸库分享包；v1.0 独立壁纸库分享包保留在历史 Release。
+
+### v3.3.1 摘要
+
+- **主题文件体检与修复**：新增 `-RepairTheme` 与 `Test-CustomThemeHealth` / `Repair-CustomThemeFile`；检测 `Custom.theme` 的非标准 `.A`/`.W` 重复段与类 UTF-7 乱码值，先备份（`Custom.theme.bak-yyyyMMdd-HHmmss`）再按原编码原子写回，并报告缺失的图标/光标/壁纸/msstyles 资源。
+- **自动防护**：切换图标风格（`Set-StyleRegistry`）与 GUI 启动时自动体检，发现异常即静默修复；测试钩子模式（`TXW_TEST_OUT`）与只读模式跳过。
+- **诊断与帮助**：`-Doctor` 新增「主题文件」行；使用帮助新增「主题体检」说明；`-RepairTheme` 与 `-Doctor` 等操作互斥校验。
+- **验证与文档**：Windows 5.1 实机回归 **123 / 123 全部通过**（静态 38 + 命令行 10 + 运行时 75）；本机真实主题修复 14 个非标准段（5,498 → 3,493 字节、保留原始备份）；CHANGELOG 与 [v3.3.1_主题文件异常修复报告.md](v3.3.1_主题文件异常修复报告.md) 同步更新。
 
 ### v3.3.0 摘要
 

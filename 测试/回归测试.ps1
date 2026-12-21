@@ -75,8 +75,12 @@ Add-Item '静态' '设置持久化 settings.json 并恢复窗口/模式/筛选/�
 Add-Item '静态' '应用内壁纸库导入支持 ZIP/文件夹/清单 JSON 且防 Zip Slip' ($src.Contains('function Expand-WallpaperArchive') -and $src.Contains('function Import-WallpaperInput') -and $src.Contains('function Get-WallpaperManifestRoot') -and $src.Contains('压缩包包含非法路径') -and $src.Contains('function Invoke-ImportZipDialog') -and $src.Contains('function Invoke-ImportFolderDialog') -and $src.Contains('-ImportWallpaper')) ''
 Add-Item '静态' '提权辅助进程通过 helper_result.json 回传结果并校验引号/换行' ($src.Contains('helper_result.json') -and $src.Contains('function Write-HelperResult') -and $src.Contains('参数 -SetLock 包含非法字符') -and $src.Contains('参数 -ImportWallpaper 包含非法字符')) ''
 Add-Item '静态' '底部增加使用帮助/导入壁纸库入口并含 Get-HelpText' ($src.Contains("`$lblHelp.Text = '使用帮助'") -and $src.Contains("`$lblImport.Text = '导入壁纸库'") -and $src.Contains('function Get-HelpText') -and $src.Contains('Ctrl+F')) ''
-Add-Item '静态' '提供 -Doctor 环境诊断并输出版本/壁纸库状态/来源' ($src.Contains('if ($Doctor)') -and $src.Contains('壁纸库状态：') -and $src.Contains('壁纸库来源：') -and $src.Contains("`$script:AppVersion = '3.3.0'")) ''
+Add-Item '静态' '提供 -Doctor 环境诊断并输出版本/壁纸库状态/来源' ($src.Contains('if ($Doctor)') -and $src.Contains('壁纸库状态：') -and $src.Contains('壁纸库来源：') -and $src.Contains("`$script:AppVersion = '3.3.1'")) ''
 Add-Item '静态' '完整发行包内置壁纸库解析与来源标记（程序目录\田曦薇壁纸库）' ($src.Contains('function Get-BundledWallpaperLibDir') -and $src.Contains('function Test-WallpaperLibIsBundled') -and $src.Contains('$bundled = Get-BundledWallpaperLibDir') -and $src.Contains('if (Test-WallpaperLibRoot $bundled) { return $bundled }') -and $src.Contains('程序内置（完整版）')) ''
+# v3.3.1：主题文件体检与修复（被美化软件写成非标准 .A/.W 段时备份并修复）
+Add-Item '静态' '含 Custom.theme 非标准 .A/.W 段检测/备份/修复函数与 -RepairTheme 参数' ($src.Contains('function Test-CustomThemeHealth') -and $src.Contains('function Repair-CustomThemeFile') -and $src.Contains('function Get-SanitizedThemeText') -and $src.Contains('[switch]$RepairTheme') -and $src.Contains('(?:A|W)')) ''
+Add-Item '静态' '应用图标与 GUI 启动时自动体检主题文件（测试/只读模式跳过）' ($src.Contains('Repair-CustomThemeFile -Quiet') -and $src.Contains('if ($th0.Exists -and -not $th0.Healthy)') -and $src.Contains('if (-not $env:TXW_TEST_OUT)') -and $src.Contains('参数 -RepairTheme 不能与其他操作同时使用')) ''
+Add-Item '静态' '-Doctor 输出主题文件体检结果且 -RepairTheme 不读写用户设置' ($src.Contains('$themeHealth.Message') -and $src.Contains('-and -not $RepairTheme -and -not $env:TXW_TEST_OUT')) ''
 $cmdPath = Join-Path $Root 'Start-Gallery.cmd'
 $cmdSrc = ''
 if (Test-Path -LiteralPath $cmdPath) { $cmdSrc = [System.IO.File]::ReadAllText($cmdPath) }
@@ -134,7 +138,7 @@ try {
     $docOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $Main -Doctor
     $docCode = $LASTEXITCODE
     $docText = @($docOut) -join "`n"
-    Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' ($docCode -eq 0 -and $docText -match '田曦薇 · 风格馆 v3\.3\.0' -and $docText -match '壁纸库状态' -and $docText -match '壁纸库来源' -and $docText -match '设置文件') ("exit=$docCode")
+    Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' ($docCode -eq 0 -and $docText -match '田曦薇 · 风格馆 v3\.3\.1' -and $docText -match '壁纸库状态' -and $docText -match '壁纸库来源' -and $docText -match '主题文件：' -and $docText -match '设置文件') ("exit=$docCode")
 }
 catch { Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' $false $_.Exception.Message }
 
@@ -201,6 +205,78 @@ try {
 catch { Add-Item '命令行' '-ImportWallpaper 保存自定义壁纸库到隔离 settings.json' $false $_.Exception.Message }
 finally {
     try { if ((Test-Path -LiteralPath $impBase) -and ([System.IO.Path]::GetFileName($impBase) -like 'txw_test_cli_import_*')) { Remove-Item -LiteralPath $impBase -Recurse -Force } } catch { }
+}
+
+# v3.3.1 命令行：-RepairTheme 修复被美化软件写坏的主题文件（非标准 .A/.W 段 + 类 UTF-7 乱码值），保留原编码并备份
+$repBase = Join-Path $env:TEMP ('txw_test_theme_' + $PID)
+try {
+    [void](New-Item -ItemType Directory -Path $repBase -Force)
+    $repFile = Join-Path $repBase 'Custom.theme'
+    $corrupt = @(
+        '; Copyright (c) Microsoft Corp.',
+        '',
+        '[Theme]',
+        'DisplayName=未保存的主题',
+        '[Control Panel\Desktop]',
+        'Wallpaper=%USERPROFILE%\Pictures\田曦薇壁纸库\横屏电脑壁纸\D010_微博横屏·4K8K精选\07.jpg',
+        '[CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\DefaultIcon]',
+        'Full=%USERPROFILE%\Pictures\IconStyles\packs\T041_梦幻_微博之夜黑纱\recycle-full.ico,0',
+        '[Theme.A]',
+        'DisplayName=未保存的主题',
+        '[Theme.W]',
+        'DisplayName=+ZypP3VtYdoROO5iY-',
+        '[Control Panel\Desktop.W]',
+        'Wallpaper=+ACU-USERPROFILE+ACUAXA-Pictures+AFx1MGbmhYdYwX64XpMAXGoqXE91NYERWMF+uABc-D010-07.jpg',
+        '[CLSID\{645FF040-5081-101B-9F08-00AA002F954E}\DefaultIcon.W]',
+        'full=+ACU-USERPROFILE+ACUAXA-Pictures+AFw-IconStyles+AFw-packs+AFw-T041-recycle-full.ico,0'
+    ) -join "`r`n"
+    $encAnsi = [System.Text.Encoding]::Default
+    [System.IO.File]::WriteAllBytes($repFile, $encAnsi.GetBytes($corrupt + "`r`n"))
+    $psiRep = New-Object System.Diagnostics.ProcessStartInfo
+    $psiRep.FileName = 'powershell.exe'
+    $psiRep.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + $Main + '" -RepairTheme'
+    $psiRep.UseShellExecute = $false
+    $psiRep.RedirectStandardOutput = $true
+    $psiRep.RedirectStandardError = $true
+    $psiRep.EnvironmentVariables['TXW_THEME_FILE'] = $repFile
+    $procRep = [System.Diagnostics.Process]::Start($psiRep)
+    $repOut = $procRep.StandardOutput.ReadToEnd()
+    $repErr = $procRep.StandardError.ReadToEnd()
+    $procRep.WaitForExit()
+    $repCode = $procRep.ExitCode
+    $repNew = $encAnsi.GetString([System.IO.File]::ReadAllBytes($repFile))
+    $repBaks = @(Get-ChildItem -LiteralPath $repBase -Filter 'Custom.theme.bak-*' -ErrorAction SilentlyContinue)
+    $repOk = ($repCode -eq 0 -and $repNew.Contains('[Theme]') -and $repNew.Contains('[Control Panel\Desktop]') -and (-not $repNew.Contains('.W]')) -and (-not $repNew.Contains('.A]')) -and (-not $repNew.Contains('+ACU-')) -and (-not $repNew.Contains('+Zyp')) -and $repNew.Contains('田曦薇壁纸库') -and $repNew.Contains('recycle-full.ico,0') -and $repBaks.Count -eq 1 -and $repBaks[0].Length -gt 0)
+    Add-Item '命令行' '-RepairTheme 移除非标准 .A/.W 段与乱码值并备份原文件' $repOk ("exit=$repCode bak=$($repBaks.Count) err=$($repErr.Trim())")
+    # 幂等：第二次运行应提示无需修复且不再新增备份
+    $psiRep2 = New-Object System.Diagnostics.ProcessStartInfo
+    $psiRep2.FileName = 'powershell.exe'
+    $psiRep2.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + $Main + '" -RepairTheme'
+    $psiRep2.UseShellExecute = $false
+    $psiRep2.RedirectStandardOutput = $true
+    $psiRep2.RedirectStandardError = $true
+    $psiRep2.EnvironmentVariables['TXW_THEME_FILE'] = $repFile
+    $procRep2 = [System.Diagnostics.Process]::Start($psiRep2)
+    $repOut2 = $procRep2.StandardOutput.ReadToEnd()
+    $procRep2.WaitForExit()
+    $repBaks2 = @(Get-ChildItem -LiteralPath $repBase -Filter 'Custom.theme.bak-*' -ErrorAction SilentlyContinue)
+    Add-Item '命令行' '-RepairTheme 对正常主题幂等（无需修复、不新增备份）' ($procRep2.ExitCode -eq 0 -and $repOut2.Contains('无需修复') -and $repBaks2.Count -eq 1) ("exit=$($procRep2.ExitCode) bak=$($repBaks2.Count)")
+    # 非法组合：-RepairTheme 与 -Doctor 不能同时使用
+    $psiRep3 = New-Object System.Diagnostics.ProcessStartInfo
+    $psiRep3.FileName = 'powershell.exe'
+    $psiRep3.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + $Main + '" -RepairTheme -Doctor'
+    $psiRep3.UseShellExecute = $false
+    $psiRep3.RedirectStandardOutput = $true
+    $psiRep3.RedirectStandardError = $true
+    $psiRep3.EnvironmentVariables['TXW_THEME_FILE'] = $repFile
+    $procRep3 = [System.Diagnostics.Process]::Start($psiRep3)
+    $repErr3 = $procRep3.StandardError.ReadToEnd()
+    $procRep3.WaitForExit()
+    Add-Item '命令行' '-RepairTheme 与 -Doctor 组合被拒绝' ($procRep3.ExitCode -ne 0 -and $repErr3 -match '-RepairTheme') ("exit=$($procRep3.ExitCode)")
+}
+catch { Add-Item '命令行' '-RepairTheme 移除非标准 .A/.W 段与乱码值并备份原文件' $false $_.Exception.Message }
+finally {
+    try { if ((Test-Path -LiteralPath $repBase) -and ([System.IO.Path]::GetFileName($repBase) -like 'txw_test_theme_*')) { Remove-Item -LiteralPath $repBase -Recurse -Force } } catch { }
 }
 
 # v3.2.0 命令行：非法参数组合被拒绝且不启动 GUI / 不弹 UAC

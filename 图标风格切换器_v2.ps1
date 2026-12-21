@@ -9,11 +9,12 @@
     [string]$SetLock = '',
     [switch]$RegistryOnly,
     [string]$ImportWallpaper = '',
-    [switch]$Doctor
+    [switch]$Doctor,
+    [switch]$RepairTheme
 )
 
 $ErrorActionPreference = 'Stop'
-$script:AppVersion = '3.3.0'
+$script:AppVersion = '3.3.1'
 $Root = $PSScriptRoot
 $PacksRoot = Join-Path $Root 'packs'
 $ThemesFile = Join-Path $Root 'themes_v2.json'
@@ -96,7 +97,7 @@ function Write-SettingsFile([string]$path, $cfg) {
 }
 
 # 测试钩子模式 / 快照 / CLI 动作不读写真实用户设置，保证回归测试不受本机历史配置影响
-$script:SettingsAllowed = ($Snapshot -eq '' -and -not $List -and -not $Apply -and -not $SetLock -and -not $Doctor -and -not $env:TXW_TEST_OUT)
+$script:SettingsAllowed = ($Snapshot -eq '' -and -not $List -and -not $Apply -and -not $SetLock -and -not $Doctor -and -not $RepairTheme -and -not $env:TXW_TEST_OUT)
 if ($script:SettingsAllowed) { $script:Config = Read-SettingsFile $SettingsFile }
 elseif (($Doctor -or $ImportWallpaper) -and -not $env:TXW_TEST_OUT) { $script:Config = Read-SettingsFile $SettingsFile }  # 只读加载：Doctor 报告真实壁纸库、CLI 导入保留其他设置
 else { $script:Config = New-DefaultSettings }
@@ -357,6 +358,155 @@ function Resolve-StyleId([string]$q) {
 
 function Resolve-PackDir([string]$id) { return (Join-Path $PacksRoot $id) }
 
+# ---------- 主题文件体检与修复（Custom.theme 非标准 .A/.W 段） ----------
+# 部分桌面美化工具会把 %LOCALAPPDATA%\Microsoft\Windows\Themes\Custom.theme 重写成带
+# [Section.A] / [Section.W] 重复段的非标准格式（.W 值为类 UTF-7 乱码路径）。explorer 加载
+# DirectUI/图标时可能因此崩溃（DUI70 访问违例），这里负责检测、备份并修复。
+$script:ThemeFileOverride = [string]$env:TXW_THEME_FILE
+function Get-CustomThemePath {
+    if ($script:ThemeFileOverride) { return $script:ThemeFileOverride }
+    if ($env:LOCALAPPDATA) { return (Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Themes\Custom.theme') }
+    return ''
+}
+
+function Get-ThemeTextCodec([byte[]]$Bytes) {
+    # 按 BOM 识别编码；无 BOM 时用 Latin-1 无损往返，保留 ANSI/GBK 原始字节，仅处理 ASCII 节头与键名
+    if ($Bytes.Length -ge 2 -and $Bytes[0] -eq 0xFF -and $Bytes[1] -eq 0xFE) {
+        return @{ Kind = 'utf16'; Text = [System.Text.Encoding]::Unicode.GetString($Bytes, 2, $Bytes.Length - 2) }
+    }
+    if ($Bytes.Length -ge 3 -and $Bytes[0] -eq 0xEF -and $Bytes[1] -eq 0xBB -and $Bytes[2] -eq 0xBF) {
+        return @{ Kind = 'utf8'; Text = [System.Text.Encoding]::UTF8.GetString($Bytes, 3, $Bytes.Length - 3) }
+    }
+    return @{ Kind = 'ansi'; Text = [System.Text.Encoding]::GetEncoding(28591).GetString($Bytes) }
+}
+
+function Convert-ThemeTextToBytes([string]$Text, [string]$Kind) {
+    if ($Kind -eq 'utf16') {
+        $body = [System.Text.Encoding]::Unicode.GetBytes($Text)
+        $out = New-Object byte[] ($body.Length + 2)
+        $out[0] = 0xFF; $out[1] = 0xFE
+        [Array]::Copy($body, 0, $out, 2, $body.Length)
+        return $out
+    }
+    if ($Kind -eq 'utf8') {
+        $body = [System.Text.Encoding]::UTF8.GetBytes($Text)
+        $out = New-Object byte[] ($body.Length + 3)
+        $out[0] = 0xEF; $out[1] = 0xBB; $out[2] = 0xBF
+        [Array]::Copy($body, 0, $out, 3, $body.Length)
+        return $out
+    }
+    return [System.Text.Encoding]::GetEncoding(28591).GetBytes($Text)
+}
+
+function Get-SanitizedThemeText([string]$Text) {
+    $lines = @($Text -split "`r?`n")
+    $keep = New-Object System.Collections.ArrayList
+    $skip = $false
+    $removedSections = 0
+    $removedKeys = 0
+    foreach ($line in $lines) {
+        $t = ([string]$line).Trim()
+        if ($t -match '^\[(.+)\]$') {
+            $sec = [string]$Matches[1]
+            if ($sec -match '\.(?:A|W)$') { $skip = $true; $removedSections++; continue }
+            $skip = $false
+            [void]$keep.Add($line)
+            continue
+        }
+        if ($skip) { continue }
+        if ($t -match '^[^;#\[]+=(.*)$') {
+            $v = ([string]$Matches[1]).Trim()
+            # 类 UTF-7 乱码值（如 +ACU-USERPROFILE+ACUAXA-... / +ntiLpA-）：正常路径/文本不会以 +xxx- 开头且不含分隔符
+            if ($v -match '^\+[A-Za-z0-9+/]{2,}-' -and $v -notmatch '[\\/:]') { $removedKeys++; continue }
+        }
+        [void]$keep.Add($line)
+    }
+    while ($keep.Count -gt 0 -and (([string]$keep[$keep.Count - 1]).Trim() -eq '')) { $keep.RemoveAt($keep.Count - 1) }
+    $out = ($keep.ToArray() -join "`r`n") + "`r`n"
+    return @{ Text = $out; RemovedSections = $removedSections; RemovedKeys = $removedKeys }
+}
+
+function Get-ThemeMissingPaths([string]$Text, [string]$Kind = 'ansi') {
+    $miss = New-Object System.Collections.ArrayList
+    $latin1 = [System.Text.Encoding]::GetEncoding(28591)
+    foreach ($line in @($Text -split "`r?`n")) {
+        if (([string]$line) -notmatch '^\s*[^;#\[]+=(.*)$') { continue }
+        $v = ([string]$Matches[1]).Trim()
+        if ($v -notmatch '\.(?:ico|cur|ani|jpg|jpeg|png|bmp|msstyles|dll)(?:,-?\d+)?(?:,\d+)?$') { continue }
+        if ($Kind -eq 'ansi') { try { $v = [System.Text.Encoding]::Default.GetString($latin1.GetBytes($v)) } catch { } }  # Latin-1 无损文本还原为系统 ANSI 文本
+        $raw = (($v -replace ',\s*-?\d+\s*$', '')).Trim('"')
+        if ($raw.StartsWith('@')) { continue }  # @mmres.dll,-800 等资源引用不按路径校验
+        $exp = ''
+        try { $exp = [Environment]::ExpandEnvironmentVariables($raw) } catch { $exp = $raw }
+        if ($exp -and -not (Test-Path -LiteralPath $exp)) { [void]$miss.Add($exp) }
+    }
+    return @($miss)
+}
+
+function Test-CustomThemeHealth {
+    $p = Get-CustomThemePath
+    $o = [ordered]@{ Path = $p; Exists = $false; Healthy = $true; NonStandardSections = 0; Message = '' }
+    if (-not $p -or -not (Test-Path -LiteralPath $p -PathType Leaf)) {
+        $o.Message = '未找到主题文件'
+        return [pscustomobject]$o
+    }
+    $o.Exists = $true
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($p)
+        $codec = Get-ThemeTextCodec $bytes
+        $n = 0
+        foreach ($line in @(([string]$codec.Text) -split "`r?`n")) {
+            if ($line -match '^\s*\[.+\.(?:A|W)\]\s*$') { $n++ }
+        }
+        $o.NonStandardSections = $n
+        $o.Healthy = ($n -eq 0)
+        if ($n -gt 0) { $o.Message = ('发现 ' + $n + ' 个非标准 .A/.W 段（美化软件重写痕迹），建议修复') }
+        else { $o.Message = '格式正常' }
+    }
+    catch { $o.Healthy = $false; $o.Message = '读取失败：' + $_.Exception.Message }
+    return [pscustomobject]$o
+}
+
+function Repair-CustomThemeFile {
+    param([string]$Path = '', [switch]$Quiet)
+    if (-not $Path) { $Path = Get-CustomThemePath }
+    $res = [ordered]@{ Path = $Path; Exists = $false; Ok = $true; Repaired = $false; Backup = ''; RemovedSections = 0; RemovedKeys = 0; MissingPaths = @(); Message = '' }
+    try {
+        if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+            $res.Message = '主题文件不存在，无需修复'
+            return [pscustomobject]$res
+        }
+        $res.Exists = $true
+        $bytes = [System.IO.File]::ReadAllBytes($Path)
+        $codec = Get-ThemeTextCodec $bytes
+        $san = Get-SanitizedThemeText ([string]$codec.Text)
+        if ($san.RemovedSections -eq 0 -and $san.RemovedKeys -eq 0) {
+            $res.Message = '主题文件格式正常，无需修复'
+            return [pscustomobject]$res
+        }
+        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        $backup = $Path + '.bak-' + $stamp
+        if (-not (Test-Path -LiteralPath $backup)) { Copy-Item -LiteralPath $Path -Destination $backup -Force }
+        $res.Backup = $backup
+        $tmp = $Path + '.tmp'
+        [System.IO.File]::WriteAllBytes($tmp, (Convert-ThemeTextToBytes ([string]$san.Text) ([string]$codec.Kind)))
+        try { [System.IO.File]::Replace($tmp, $Path, $null) }
+        catch { [System.IO.File]::Copy($tmp, $Path, $true); Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        $res.Repaired = $true
+        $res.RemovedSections = [int]$san.RemovedSections
+        $res.RemovedKeys = [int]$san.RemovedKeys
+        $res.MissingPaths = @(Get-ThemeMissingPaths ([string]$san.Text) ([string]$codec.Kind))
+        $res.Message = ('已修复主题文件：移除非标准 .A/.W 段 ' + $san.RemovedSections + ' 个、乱码项 ' + $san.RemovedKeys + ' 个')
+        Write-AppLog 'INFO' (($(if ($Quiet) { '自动修复主题文件：' } else { '' })) + $res.Message + '（备份：' + $backup + '）')
+    }
+    catch {
+        $res.Ok = $false
+        $res.Message = '修复主题文件失败：' + $_.Exception.Message
+        Write-AppLog 'ERROR' $res.Message
+    }
+    return [pscustomobject]$res
+}
+
 # 仅写入注册表（需要管理员）；资源管理器刷新由非提权 UI 进程执行，避免重启出管理员权限的 explorer.exe
 function Set-StyleRegistry([string]$id) {
     if ($id -eq $DefaultStyle) {
@@ -398,6 +548,8 @@ function Set-StyleRegistry([string]$id) {
             Set-ItemProperty -Path $dk -Name '(default)' -Value ($p + ',0')
         }
     }
+    # 应用图标后顺带体检主题文件：被第三方美化工具写成非标准 .A/.W 段时自动备份并修复，避免 explorer 加载 DirectUI 时崩溃
+    try { if (-not $env:TXW_TEST_OUT) { [void](Repair-CustomThemeFile -Quiet) } } catch { }
 }
 
 function Restart-ExplorerAndRefresh {
@@ -503,6 +655,7 @@ function Get-HelpText {
         '【壁纸库】完整发行包已内置壁纸库（程序目录\田曦薇壁纸库），解压后打开即可使用；如使用精简版或需更换素材，可点击底栏「导入壁纸库」选择分享包 ZIP 或已解压文件夹，应用会自动解压到「图片\田曦薇壁纸库」并重新载入界面。',
         '【快捷键】Ctrl+F 或 Ctrl+E 聚焦搜索；Esc 先清空搜索再关闭窗口；F5 随机推荐；壁纸模式下 ←/→ 切换同套图片。',
         '【数据位置】设置与日志位于 %LOCALAPPDATA%\TianXiweiStyleGallery；壁纸库优先使用程序内置完整版，其次使用「图片\田曦薇壁纸库」。',
+        '【主题体检】启动或切换图标时会自动检查系统主题文件 Custom.theme；若被第三方美化工具写成非标准 .A/.W 段，会自动备份并修复（也可用 -RepairTheme 手动执行）。',
         '【下载】最新完整发行包（已内嵌壁纸库）：' + $rel
     ) -join "`n"
 }
@@ -537,6 +690,7 @@ if ($Apply -and $SetLock) { throw '参数 -Apply 与 -SetLock 不能同时使用
 if ($ImportWallpaper -and ($Apply -or $SetLock -or $Snapshot)) { throw '参数 -ImportWallpaper 不能与其他操作同时使用' }
 if ($Doctor -and ($Apply -or $SetLock -or $ImportWallpaper -or $Snapshot)) { throw '参数 -Doctor 不能与其他操作同时使用' }
 if ($RegistryOnly -and -not $Apply) { throw '参数 -RegistryOnly 只能与 -Apply 一起使用' }
+if ($RepairTheme -and ($Apply -or $SetLock -or $ImportWallpaper -or $Snapshot -or $Doctor)) { throw '参数 -RepairTheme 不能与其他操作同时使用' }
 if ($SnapMode -notmatch '^(icons|wall)$') { throw '参数 -SnapMode 只能是 icons 或 wall' }
 if ($SnapFilter -and $SnapFilter -notmatch '^(ALL|D|P|HD|L)$') { throw '参数 -SnapFilter 只能是 ALL / D / P / HD / L' }
 if ($SnapSet -and $SnapSet -notmatch '^[A-Za-z0-9_-]+$') { throw '参数 -SnapSet 只能是字母、数字、下划线或连字符' }
@@ -548,6 +702,8 @@ if ($Doctor) {
     $libSource = if (Test-WallpaperLibIsBundled $WallpaperLib) {
         if (Test-WallpaperLibRoot $WallpaperLib) { '程序内置（完整版）' } else { '程序内置（未找到）' }
     } elseif (Test-WallpaperLibRoot $WallpaperLib) { '外部或自定义路径' } else { '未找到' }
+    $themeHealth = Test-CustomThemeHealth
+    $themeLine = '主题文件：' + $themeHealth.Message + $(if ($themeHealth.Exists) { '（' + $themeHealth.Path + '）' } else { '' })
     $lines = @(
         ('田曦薇 · 风格馆 v' + $script:AppVersion),
         ('PowerShell：' + $PSVersionTable.PSVersion.ToString() + ' / CLR ' + [Environment]::Version.ToString()),
@@ -557,11 +713,26 @@ if ($Doctor) {
         ('壁纸库路径：' + $WallpaperLib),
         ('壁纸库来源：' + $libSource),
         ('壁纸库状态：' + $libState + '（' + $script:WallSets.Count + ' 套 / ' + $script:WallTotalImages + ' 张）'),
+        $themeLine,
         ('设置文件：' + $SettingsFile),
         ('日志文件：' + $LogFile)
     )
     Write-Output ($lines -join "`n")
     exit 0
+}
+
+if ($RepairTheme) {
+    $r = Repair-CustomThemeFile
+    $missText = if (@($r.MissingPaths).Count -gt 0) { (@($r.MissingPaths) -join '；') } else { '无' }
+    $outLines = @(
+        ('主题文件：' + $r.Path),
+        ('修复结果：' + $r.Message),
+        ('移除非标准段：' + $r.RemovedSections + '；移除乱码项：' + $r.RemovedKeys),
+        ('备份：' + $(if ($r.Backup) { $r.Backup } else { '（无）' })),
+        ('缺失资源：' + $missText)
+    )
+    Write-Output ($outLines -join "`n")
+    if ($r.Ok) { exit 0 } else { exit 1 }
 }
 
 if ($ImportWallpaper) {
@@ -618,6 +789,15 @@ if ($Apply) {
     Write-AppLog 'INFO' ('命令行切换图标风格：' + $rid)
     if (-not $RegistryOnly) { Write-Output ('已切换：' + $rid + ' ' + (Get-StyleDisplayName $rid)) }
     exit 0
+}
+
+# GUI 启动静默体检主题文件：上次被第三方美化工具写成非标准 .A/.W 段时自动备份并修复（测试钩子模式跳过）
+if (-not $env:TXW_TEST_OUT) {
+    try {
+        $th0 = Test-CustomThemeHealth
+        if ($th0.Exists -and -not $th0.Healthy) { [void](Repair-CustomThemeFile -Quiet) }
+    }
+    catch { }
 }
 
 # =====================================================================

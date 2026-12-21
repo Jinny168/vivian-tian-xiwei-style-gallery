@@ -8,6 +8,30 @@
 
 （暂无）
 
+## [3.3.1] - 2026-12-21
+
+本版本修复「第三方美化工具把 `Custom.theme` 写成非标准格式后，explorer 加载 DirectUI 崩溃（DUI70 访问违例）」的故障：新增主题文件体检与自动修复，在切换图标风格与启动界面时自动执行。
+
+### Added
+
+- **主题文件体检与修复**：新增 `Get-CustomThemePath` / `Get-ThemeTextCodec` / `Convert-ThemeTextToBytes` / `Get-SanitizedThemeText` / `Get-ThemeMissingPaths` / `Test-CustomThemeHealth` / `Repair-CustomThemeFile`。检测 `%LOCALAPPDATA%\Microsoft\Windows\Themes\Custom.theme` 中的非标准 `[Section.A]` / `[Section.W]` 重复段与类 UTF-7 乱码值（如 `+ACU-USERPROFILE+...`、`+ZypP3VtYdoROO5iY-`），先备份原文件（`Custom.theme.bak-yyyyMMdd-HHmmss`），再移除异常段/乱码项并以原编码（ANSI / UTF-8 / UTF-16 自动识别）原子写回，同时报告缺失的图标/光标/壁纸/msstyles 资源路径。
+- **命令行 `-RepairTheme`**：手动执行主题文件修复，输出主题文件路径、修复结果、移除段数、备份路径与缺失资源；只读语义、不读写用户设置、无需管理员权限。互斥校验：不能与 `-Apply` / `-SetLock` / `-ImportWallpaper` / `-Snapshot` / `-Doctor` 同时使用。
+- **测试覆盖变量**：环境变量 `TXW_THEME_FILE` 可覆盖主题文件路径，用于隔离验证修复逻辑，不影响真实文件。
+
+### Changed
+
+- 切换图标风格（`Set-StyleRegistry`）与 GUI 启动时自动体检主题文件，发现非标准 `.A`/`.W` 段即静默备份并修复，避免 explorer 再次读取被写坏的主题；测试钩子模式（`TXW_TEST_OUT`）与只读模式跳过自动修复。
+- `-Doctor` 新增「主题文件」诊断行（格式正常 / 发现 N 个非标准 .A/.W 段，建议修复 / 未找到主题文件）。
+- 使用帮助新增「主题体检」说明；版本号升级为 `3.3.1`。
+
+### Fixed
+
+- 修复第三方桌面美化工具重写 `Custom.theme` 后留下乱码 `.W` 段、导致 explorer.exe 在 `DUI70.dll`（DirectUI）加载图标/主题时 `0xc0000005` 访问违例崩溃的问题（本机实测：修复前 14 个非标准段、5,498 字节；修复后 12 个标准段、3,493 字节，原文件已备份，缺失资源 0）。
+
+### Tests
+
+- 回归测试扩展为 **123 条**（静态 38 + 命令行 10 + 运行时 75），新增：主题体检/修复函数与 `-RepairTheme` 参数静态断言、自动体检触发点断言、`-Doctor` 主题文件输出断言；`-RepairTheme` 清理 `.A`/`.W` 段与乱码值并备份、幂等（不新增备份）、与 `-Doctor` 组合被拒绝 3 条命令行断言；**Windows 5.1 实机 123 / 123 全部通过**（2026-12-21 22:51）。
+
 ## [3.3.0] - 2026-12-21
 
 本版本把壁纸库分享包直接内嵌进完整发行包：用户只需下载一个 `TianXiwei-Style-Gallery-v3.3.0.zip`，解压后双击 `Start-Gallery.cmd` 打开即用，无需再单独下载或导入壁纸库。
