@@ -5,22 +5,30 @@
     [string]$SnapMode = 'icons',
     [string]$SnapSet = '',
     [string]$SnapFilter = '',
-    [string]$WallpaperDir = ''
+    [string]$WallpaperDir = '',
+    [string]$SetLock = '',
+    [switch]$RegistryOnly,
+    [string]$ImportWallpaper = '',
+    [switch]$Doctor
 )
 
 $ErrorActionPreference = 'Stop'
+$script:AppVersion = '3.2.0'
 $Root = $PSScriptRoot
 $PacksRoot = Join-Path $Root 'packs'
 $ThemesFile = Join-Path $Root 'themes_v2.json'
 $script:DriveLetters = @('C', 'D', 'E')
+$script:ExplicitWallpaperDir = $WallpaperDir
 
-# 用户状态与日志放 LocalAppData（不污染程序目录）；壁纸库优先取「图片\田曦薇壁纸库」已知文件夹，可用环境变量或 -WallpaperDir 覆盖
+# 用户状态与日志放 LocalAppData（不污染程序目录）；壁纸库优先取「图片\田曦薇壁纸库」已知文件夹，可用环境变量、-WallpaperDir 或应用内保存的路径覆盖
 if ($env:LOCALAPPDATA) { $AppDataDir = Join-Path $env:LOCALAPPDATA 'TianXiweiStyleGallery' }
 elseif ($env:APPDATA) { $AppDataDir = Join-Path $env:APPDATA 'TianXiweiStyleGallery' }
 else { $AppDataDir = Join-Path $Root 'data' }
 $LogFile = Join-Path $AppDataDir 'app.log'
 $WallStateFile = Join-Path $AppDataDir 'wall_state.json'
 $LegacyWallStateFile = Join-Path $Root 'wall_state.json'
+$SettingsFile = Join-Path $AppDataDir 'settings.json'
+$HelperResultFile = Join-Path $AppDataDir 'helper_result.json'
 
 function Write-AppLog([string]$level, [string]$msg) {
     try {
@@ -38,23 +46,214 @@ function Write-AppLog([string]$level, [string]$msg) {
     catch { }
 }
 
+# ---------- 用户设置（模式 / 筛选 / 自定义壁纸库 / 窗口位置） ----------
+function New-DefaultSettings {
+    return [ordered]@{
+        version      = 1
+        mode         = 'icons'
+        iconFilter   = 'all'
+        wallFilter   = 'ALL'
+        wallpaperLib = ''
+        lastWallSet  = ''
+        window       = $null
+        dpiRestartAt = ''
+    }
+}
+function Read-SettingsFile([string]$path) {
+    $cfg = New-DefaultSettings
+    if (-not $path -or -not (Test-Path -LiteralPath $path)) { return $cfg }
+    try {
+        $j = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($j.mode -in @('icons', 'wall')) { $cfg.mode = [string]$j.mode }
+        if ([string]$j.iconFilter -match '^(all|default|0[1-9]|10)$') { $cfg.iconFilter = [string]$j.iconFilter }
+        if ([string]$j.wallFilter -in @('ALL', 'D', 'P', 'HD', 'L')) { $cfg.wallFilter = [string]$j.wallFilter }
+        if ($j.wallpaperLib) { $cfg.wallpaperLib = [string]$j.wallpaperLib }
+        if ([string]$j.lastWallSet -match '^[A-Za-z0-9_-]+$') { $cfg.lastWallSet = [string]$j.lastWallSet }
+        if ($j.window) {
+            $wx = [int]$j.window.x; $wy = [int]$j.window.y; $ww = [int]$j.window.w; $wh = [int]$j.window.h
+            if ($ww -ge 500 -and $wh -ge 360 -and $ww -le 12000 -and $wh -le 12000) {
+                $cfg.window = [pscustomobject]@{ x = $wx; y = $wy; w = $ww; h = $wh; maximized = [bool]$j.window.maximized }
+            }
+        }
+        if ($j.dpiRestartAt) { $cfg.dpiRestartAt = [string]$j.dpiRestartAt }
+    }
+    catch { Write-AppLog 'WARN' ('读取设置失败：' + $path + '：' + $_.Exception.Message) }
+    return $cfg
+}
+function Write-SettingsFile([string]$path, $cfg) {
+    try {
+        $dir = Split-Path -Parent $path
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $tmp = $path + '.tmp'
+        [System.IO.File]::WriteAllText($tmp, ($cfg | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+        if (Test-Path -LiteralPath $path) {
+            try { [System.IO.File]::Replace($tmp, $path, $null) }  # 原子覆盖旧配置，避免杀软/占用时 Move-Item -Force 失败
+            catch { [System.IO.File]::Copy($tmp, $path, $true); Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+        }
+        else { Move-Item -LiteralPath $tmp -Destination $path -Force }
+    }
+    catch { Write-AppLog 'WARN' ('写入设置失败：' + $path + '：' + $_.Exception.Message) }
+}
+
+# 测试钩子模式 / 快照 / CLI 动作不读写真实用户设置，保证回归测试不受本机历史配置影响
+$script:SettingsAllowed = ($Snapshot -eq '' -and -not $List -and -not $Apply -and -not $SetLock -and -not $Doctor -and -not $env:TXW_TEST_OUT)
+if ($script:SettingsAllowed) { $script:Config = Read-SettingsFile $SettingsFile }
+elseif (($Doctor -or $ImportWallpaper) -and -not $env:TXW_TEST_OUT) { $script:Config = Read-SettingsFile $SettingsFile }  # 只读加载：Doctor 报告真实壁纸库、CLI 导入保留其他设置
+else { $script:Config = New-DefaultSettings }
+
+function Save-AppSettings([switch]$WithWindow) {
+    if (-not $script:SettingsAllowed) { return }
+    try {
+        if ($script:Mode) { $script:Config.mode = [string]$script:Mode }
+        if ($script:Filter) { $script:Config.iconFilter = [string]$script:Filter }
+        if ($script:WallFilter) { $script:Config.wallFilter = [string]$script:WallFilter }
+        if ($script:SelSid) { $script:Config.lastWallSet = [string]$script:SelSid }
+        if ($WithWindow -and $script:FormRef -and -not $script:FormRef.IsDisposed) {
+            $ws0 = $script:FormRef.WindowState
+            $b = $script:FormRef.Bounds
+            if ($ws0 -ne [System.Windows.Forms.FormWindowState]::Normal) { $b = $script:FormRef.RestoreBounds }
+            if ($b.Width -gt 0 -and $b.Height -gt 0) {
+                $script:Config.window = [pscustomobject]@{ x = [int]$b.X; y = [int]$b.Y; w = [int]$b.Width; h = [int]$b.Height; maximized = ($ws0 -eq [System.Windows.Forms.FormWindowState]::Maximized) }
+            }
+        }
+        Write-SettingsFile $SettingsFile $script:Config
+    }
+    catch { Write-AppLog 'WARN' ('保存设置失败：' + $_.Exception.Message) }
+}
+
+function Test-WallpaperLibRoot([string]$dir) {
+    if (-not $dir) { return $false }
+    try { return (Test-Path -LiteralPath (Join-Path $dir '00_总览\壁纸库清单.json')) } catch { return $false }
+}
+
+function Get-WallpaperManifestRoot([string]$path) {
+    if (-not $path) { return '' }
+    try {
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            if ((Split-Path $path -Leaf) -ieq '壁纸库清单.json') {
+                $par = Split-Path $path -Parent
+                if ((Split-Path $par -Leaf) -ieq '00_总览') { return [System.IO.Path]::GetFullPath((Split-Path $par -Parent)) }
+            }
+            return ''
+        }
+    }
+    catch { return '' }
+    if (-not (Test-Path -LiteralPath $path -PathType Container)) { return '' }
+    foreach ($cand in @($path, (Join-Path $path '田曦薇壁纸库'))) {
+        if (Test-WallpaperLibRoot $cand) { return [System.IO.Path]::GetFullPath($cand) }
+    }
+    try {
+        $hits = @(Get-ChildItem -LiteralPath $path -Directory -ErrorAction SilentlyContinue | Where-Object { Test-WallpaperLibRoot $_.FullName })
+        if ($hits.Count -eq 1) { return [System.IO.Path]::GetFullPath($hits[0].FullName) }
+    }
+    catch { }
+    return ''
+}
+
 function Resolve-WallpaperLib([string]$explicit) {
     if ($explicit) { return [System.IO.Path]::GetFullPath($explicit) }
     if ($env:TXW_WALLPAPER_LIB) { return [System.IO.Path]::GetFullPath($env:TXW_WALLPAPER_LIB) }
+    if ($script:Config -and $script:Config.wallpaperLib) {
+        try {
+            $saved = [System.IO.Path]::GetFullPath([string]$script:Config.wallpaperLib)
+            if (Test-WallpaperLibRoot $saved) { return $saved }
+        }
+        catch { }
+    }
     $pics = ''
     try { $pics = [Environment]::GetFolderPath('MyPictures') } catch { }
     if ($pics) {
         $cand = Join-Path $pics '田曦薇壁纸库'
-        if (Test-Path -LiteralPath (Join-Path $cand '00_总览\壁纸库清单.json')) { return $cand }
+        if (Test-WallpaperLibRoot $cand) { return $cand }
     }
     if ($env:USERPROFILE) {
         $cand2 = Join-Path $env:USERPROFILE 'Pictures\田曦薇壁纸库'
-        if (Test-Path -LiteralPath (Join-Path $cand2 '00_总览\壁纸库清单.json')) { return $cand2 }
+        if (Test-WallpaperLibRoot $cand2) { return $cand2 }
     }
     if ($pics) { return (Join-Path $pics '田曦薇壁纸库') }
     return (Join-Path $Root '田曦薇壁纸库')
 }
 $WallpaperLib = Resolve-WallpaperLib $WallpaperDir
+
+function Expand-WallpaperArchive([string]$zipPath, [string]$targetDir, [scriptblock]$onProgress = $null) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) { throw ('找不到压缩包：' + $zipPath) }
+    $tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) ('txw_import_' + [Guid]::NewGuid().ToString('N'))
+    [void](New-Item -ItemType Directory -Path $tmpDir -Force)
+    $zip = $null
+    try {
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+        $entries = @($zip.Entries)
+        $total = $entries.Count
+        $done = 0
+        $sep = [System.IO.Path]::DirectorySeparatorChar
+        $sepS = [string]$sep
+        $tmpFull = [System.IO.Path]::GetFullPath($tmpDir)
+        if (-not $tmpFull.EndsWith($sepS)) { $tmpFull += $sepS }
+        foreach ($en in $entries) {
+            $rel = ([string]$en.FullName).Replace('/', $sepS).Replace('\', $sepS)
+            if (-not $rel -or $rel.EndsWith($sepS) -or -not $en.Name) { $done++; continue }
+            if ([System.IO.Path]::IsPathRooted($rel) -or $rel -match '^[A-Za-z]:') { throw '压缩包包含非法路径，已中止导入' }
+            $dest = [System.IO.Path]::GetFullPath((Join-Path $tmpDir $rel))
+            if (-not $dest.StartsWith($tmpFull, [System.StringComparison]::OrdinalIgnoreCase)) { throw '压缩包包含非法路径，已中止导入' }
+            $par = Split-Path $dest -Parent
+            if (-not (Test-Path -LiteralPath $par)) { [void](New-Item -ItemType Directory -Path $par -Force) }
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($en, $dest, $true)
+            $done++
+            if ($onProgress -and ($done % 25 -eq 0 -or $done -eq $total)) { & $onProgress $done $total }
+        }
+        $manifest = Get-ChildItem -LiteralPath $tmpDir -Recurse -Filter '壁纸库清单.json' -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Directory.Name -eq '00_总览' } | Select-Object -First 1
+        if (-not $manifest) { throw '压缩包内未找到 00_总览\壁纸库清单.json，不是有效的壁纸库分享包' }
+        $rootSrc = Split-Path $manifest.Directory.FullName -Parent
+        $targetFull = [System.IO.Path]::GetFullPath($targetDir)
+        if ($targetFull.Length -lt 4) { throw '目标目录不合法' }
+        $parentT = Split-Path $targetFull -Parent
+        if (-not (Test-Path -LiteralPath $parentT)) { [void](New-Item -ItemType Directory -Path $parentT -Force) }
+        # 事务式替换：先把旧库改名备份，新库就位后再清理备份；任何一步失败都尽量回滚，避免旧壁纸丢失
+        $hadTarget = Test-Path -LiteralPath $targetFull
+        $backup = $targetFull + '.bak_' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+        if ($hadTarget) { Move-Item -LiteralPath $targetFull -Destination $backup -Force }
+        try {
+            try { Move-Item -LiteralPath $rootSrc -Destination $targetFull -Force }
+            catch { Copy-Item -LiteralPath $rootSrc -Destination $targetFull -Recurse -Force }
+        }
+        catch {
+            $origErr = $_
+            if ($hadTarget -and (Test-Path -LiteralPath $backup)) {
+                try {
+                    if (Test-Path -LiteralPath $targetFull) { Remove-Item -LiteralPath $targetFull -Recurse -Force -ErrorAction SilentlyContinue }
+                    if (-not (Test-Path -LiteralPath $targetFull)) { Move-Item -LiteralPath $backup -Destination $targetFull -Force -ErrorAction Stop }
+                }
+                catch { Write-AppLog 'ERROR' ('导入回滚失败，旧壁纸库备份保留在：' + $backup) }
+            }
+            throw $origErr
+        }
+        if ($hadTarget) {
+            try { Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction Stop }
+            catch { Write-AppLog 'WARN' ('旧壁纸库备份清理失败，可手动删除：' + $backup) }
+        }
+        return $targetFull
+    }
+    finally {
+        if ($zip) { try { $zip.Dispose() } catch { } }
+        try { if (Test-Path -LiteralPath $tmpDir) { Remove-Item -LiteralPath $tmpDir -Recurse -Force -ErrorAction SilentlyContinue } } catch { }
+    }
+}
+
+function Import-WallpaperInput([string]$inputPath, [scriptblock]$onProgress = $null) {
+    if (-not $inputPath) { throw '未选择壁纸库文件或文件夹' }
+    if ([System.IO.Path]::GetExtension($inputPath) -ieq '.zip') {
+        $pics = ''
+        try { $pics = [Environment]::GetFolderPath('MyPictures') } catch { }
+        if (-not $pics) { $pics = Join-Path $env:USERPROFILE 'Pictures' }
+        $target = Join-Path $pics '田曦薇壁纸库'
+        return (Expand-WallpaperArchive $inputPath $target $onProgress)
+    }
+    $root = Get-WallpaperManifestRoot $inputPath
+    if (-not $root) { throw '所选位置未找到壁纸库清单（00_总览\壁纸库清单.json）' }
+    return $root
+}
 
 function Open-InExplorer([string]$path) {
     if (-not $path -or -not (Test-Path -LiteralPath $path)) { return $false }
@@ -147,7 +346,8 @@ function Resolve-StyleId([string]$q) {
 
 function Resolve-PackDir([string]$id) { return (Join-Path $PacksRoot $id) }
 
-function Apply-Style([string]$id) {
+# 仅写入注册表（需要管理员）；资源管理器刷新由非提权 UI 进程执行，避免重启出管理员权限的 explorer.exe
+function Set-StyleRegistry([string]$id) {
     if ($id -eq $DefaultStyle) {
         $sys = Join-Path $env:SystemRoot 'System32\imageres.dll'
         $vals = @{ recycle = '-55'; pc = '-109'; userfiles = '-123'; network = '-25'; controlpanel = '-27' }
@@ -187,6 +387,9 @@ function Apply-Style([string]$id) {
             Set-ItemProperty -Path $dk -Name '(default)' -Value ($p + ',0')
         }
     }
+}
+
+function Restart-ExplorerAndRefresh {
     & "$env:SystemRoot\System32\ie4uinit.exe" -show 2>$null
     Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
     # 轮询等待旧的资源管理器退出（最多 1.5s），替代固定 sleep
@@ -201,9 +404,30 @@ function Apply-Style([string]$id) {
         Start-Sleep -Milliseconds 80
     }
     if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
-        Write-AppLog 'WARN' ('应用风格 ' + $id + ' 后 3 秒内未检测到资源管理器重启，继续执行')
+        Write-AppLog 'WARN' '刷新资源管理器后 3 秒内未检测到资源管理器重启，继续执行'
     }
     Start-Sleep -Milliseconds 600
+}
+
+function Set-LockScreenWallpaper([string]$src) {
+    $destDir = Join-Path $env:SystemRoot 'Web\Screen'
+    if (-not (Test-Path -LiteralPath $destDir)) { throw ('找不到系统锁屏图片目录：' + $destDir) }
+    $ext = [System.IO.Path]::GetExtension($src)
+    if (-not $ext) { $ext = '.jpg' }
+    $dest = Join-Path $destDir ('TxwLock_' + (Get-Date -Format 'yyyyMMdd_HHmmss_fff') + $ext)
+    Copy-Item -LiteralPath $src -Destination $dest -Force
+    $csp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'
+    if (-not (Test-Path $csp)) { New-Item -Path $csp -Force | Out-Null }
+    New-ItemProperty -Path $csp -Name LockScreenImagePath -Value $dest -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $csp -Name LockScreenImageUrl -Value $dest -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $csp -Name LockScreenImageStatus -Value 1 -PropertyType DWord -Force | Out-Null
+    try { Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' -Name RotatingLockScreenEnabled -Value 0 -ErrorAction SilentlyContinue } catch { }
+    # 只保留本次生成的 TxwLock_*（文件名自带毫秒时间戳）。不能按 LastWriteTime 排序：
+    # Copy-Item 会保留源文件的修改时间，旧锁屏副本可能比新副本“更新”而被误删。
+    Get-ChildItem -LiteralPath $destDir -Filter 'TxwLock_*' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -ine $dest } |
+        Remove-Item -Force -ErrorAction SilentlyContinue
+    return $dest
 }
 
 function Get-CurrentStyle {
@@ -224,6 +448,67 @@ function Get-StyleDisplayName([string]$id) {
     return '未识别的风格'
 }
 
+function Test-IsAdmin {
+    try { return ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) } catch { return $false }
+}
+$isAdmin = Test-IsAdmin
+
+function Write-HelperResult([bool]$ok, [string]$action, [string]$message) {
+    try {
+        $dir = Split-Path -Parent $HelperResultFile
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        $o = [ordered]@{ ok = $ok; action = $action; message = $message; at = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') }
+        [System.IO.File]::WriteAllText($HelperResultFile, ($o | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+    }
+    catch { }
+}
+
+function Start-ElevatedHelper([string]$arguments) {
+    try {
+        $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $arguments -Wait -PassThru
+        if ($p) { return [int]$p.ExitCode }
+        return 1
+    }
+    catch {
+        $canceled = $false
+        $ex = $_.Exception
+        while ($ex) {
+            if ($ex -is [System.ComponentModel.Win32Exception] -and $ex.NativeErrorCode -eq 1223) { $canceled = $true; break }
+            $ex = $ex.InnerException
+        }
+        if ($canceled) { Write-AppLog 'INFO' '用户取消了管理员授权' }
+        else { Write-AppLog 'ERROR' ('启动管理员辅助进程失败：' + $_.Exception.Message) }
+        return 1223
+    }
+}
+
+function Get-HelpText {
+    $rel = 'https://github.com/Jinny168/vivian-tian-xiwei-style-gallery/releases/latest'
+    return @(
+        '田曦薇 · 风格馆 使用帮助',
+        '',
+        '【图标模式】点击任意图标卡片即可切换；切换时 Windows 会弹出管理员授权窗口，仅用于写入图标注册表，界面本身以普通权限运行。',
+        '【壁纸模式】点击左侧壁纸卡片选择套图，右侧可切换同套图片并设为桌面 / 锁屏 / 同时设置。',
+        '【壁纸库】首次使用可点击底栏「导入壁纸库」选择下载的分享包 ZIP；壁纸库缺失时，空状态卡片还提供「选择已解压文件夹」。应用会自动解压到「图片\田曦薇壁纸库」并重新载入界面。',
+        '【快捷键】Ctrl+F 或 Ctrl+E 聚焦搜索；Esc 先清空搜索再关闭窗口；F5 随机推荐；壁纸模式下 ←/→ 切换同套图片。',
+        '【数据位置】设置与日志位于 %LOCALAPPDATA%\TianXiweiStyleGallery；壁纸库默认位于「图片\田曦薇壁纸库」。',
+        '【下载】最新应用与壁纸库分享包：' + $rel
+    ) -join "`n"
+}
+
+function Invoke-StyleChange([string]$id) {
+    if (-not $isAdmin) {
+        $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $PSCommandPath + '" -Apply "' + $id + '" -RegistryOnly'
+        $code = Start-ElevatedHelper $arg
+        if ($code -eq 1223) { throw '已取消管理员授权，图标风格未更改' }
+        if ($code -ne 0) { throw ('管理员辅助进程未完成（退出码 ' + $code + '），图标风格未更改') }
+    }
+    else {
+        Set-StyleRegistry $id
+    }
+    Restart-ExplorerAndRefresh
+}
+
 # ---- CLI ----
 if ($List) {
     Write-Output ("共 {0} 套可选风格：" -f $script:PackDefs.Count)
@@ -233,70 +518,179 @@ if ($List) {
 
 # 参数校验：提权拼接命令行前先拒绝引号/换行等危险字符，避免参数注入或错误放大
 if ($Apply -and $Apply -match '["\r\n]') { throw '参数 -Apply 包含非法字符（引号或换行）' }
+if ($SetLock -and $SetLock -match '["\r\n]') { throw '参数 -SetLock 包含非法字符（引号或换行）' }
+if ($ImportWallpaper -and $ImportWallpaper -match '["\r\n]') { throw '参数 -ImportWallpaper 包含非法字符（引号或换行）' }
 if ($Snapshot -and $Apply) { throw '参数 -Snapshot 与 -Apply 不能同时使用' }
+if ($Snapshot -and $SetLock) { throw '参数 -Snapshot 与 -SetLock 不能同时使用' }
+if ($Apply -and $SetLock) { throw '参数 -Apply 与 -SetLock 不能同时使用' }
+if ($ImportWallpaper -and ($Apply -or $SetLock -or $Snapshot)) { throw '参数 -ImportWallpaper 不能与其他操作同时使用' }
+if ($Doctor -and ($Apply -or $SetLock -or $ImportWallpaper -or $Snapshot)) { throw '参数 -Doctor 不能与其他操作同时使用' }
+if ($RegistryOnly -and -not $Apply) { throw '参数 -RegistryOnly 只能与 -Apply 一起使用' }
 if ($SnapMode -notmatch '^(icons|wall)$') { throw '参数 -SnapMode 只能是 icons 或 wall' }
 if ($SnapFilter -and $SnapFilter -notmatch '^(ALL|D|P|HD|L)$') { throw '参数 -SnapFilter 只能是 ALL / D / P / HD / L' }
 if ($SnapSet -and $SnapSet -notmatch '^[A-Za-z0-9_-]+$') { throw '参数 -SnapSet 只能是字母、数字、下划线或连字符' }
 if ($WallpaperDir -and $WallpaperDir -match '["\r\n]') { throw '参数 -WallpaperDir 包含非法字符（引号或换行）' }
 
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $isAdmin) {
-    if ($Apply) {
-        $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $PSCommandPath + '" -Apply "' + $Apply + '"'
-        $p = Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $arg -Wait -PassThru
-        if ($p) { exit $p.ExitCode }
+if ($Doctor) {
+    $adminLabel = if ($isAdmin) { '是（当前终端已提权；通常双击启动时界面为普通权限）' } else { '否' }
+    $libState = if (Test-WallpaperLibRoot $WallpaperLib) { '正常' } elseif (Test-Path -LiteralPath $WallpaperLib) { '目录存在但缺少 00_总览\壁纸库清单.json' } else { '未找到' }
+    $lines = @(
+        ('田曦薇 · 风格馆 v' + $script:AppVersion),
+        ('PowerShell：' + $PSVersionTable.PSVersion.ToString() + ' / CLR ' + [Environment]::Version.ToString()),
+        ('操作系统：' + [Environment]::OSVersion.VersionString),
+        ('当前是否管理员：' + $adminLabel),
+        ('程序目录：' + $Root),
+        ('壁纸库路径：' + $WallpaperLib),
+        ('壁纸库状态：' + $libState + '（' + $script:WallSets.Count + ' 套 / ' + $script:WallTotalImages + ' 张）'),
+        ('设置文件：' + $SettingsFile),
+        ('日志文件：' + $LogFile)
+    )
+    Write-Output ($lines -join "`n")
+    exit 0
+}
+
+if ($ImportWallpaper) {
+    try {
+        $imported = Import-WallpaperInput $ImportWallpaper
+        $script:Config.wallpaperLib = $imported
+        Write-SettingsFile $SettingsFile $script:Config
+        Write-AppLog 'INFO' ('命令行导入壁纸库：' + $imported)
+        Write-Output ('已导入壁纸库：' + $imported)
+        exit 0
+    }
+    catch {
+        Write-AppLog 'ERROR' ('命令行导入壁纸库失败：' + $_.Exception.Message)
+        Write-Output ('导入失败：' + $_.Exception.Message)
         exit 1
     }
-    # -Snapshot 是只读开发/预览功能，不提权，避免非管理员环境下弹 UAC 或丢失参数；常规 GUI 启动仍按需提权
-    if (-not $Snapshot) {
-        $extra = ''
-        if ($SnapMode -and $SnapMode -ne 'icons') { $extra += (' -SnapMode ' + $SnapMode) }
-        if ($SnapSet) { $extra += (' -SnapSet "' + $SnapSet + '"') }
-        if ($SnapFilter) { $extra += (' -SnapFilter "' + $SnapFilter + '"') }
-        if ($WallpaperDir) { $extra += (' -WallpaperDir "' + $WallpaperDir + '"') }
-        $arg = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $PSCommandPath + '"' + $extra
-        Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $arg | Out-Null
-        exit
+}
+
+if ($SetLock) {
+    # 提权辅助进程的工作目录可能不同于父进程，先解析为绝对路径再校验与传递
+    try { $SetLock = [System.IO.Path]::GetFullPath($SetLock) } catch { }
+    if (-not (Test-Path -LiteralPath $SetLock -PathType Leaf)) { throw ('找不到锁屏壁纸文件：' + $SetLock) }
+    if (-not $isAdmin) {
+        $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $PSCommandPath + '" -SetLock "' + $SetLock + '"'
+        $code = Start-ElevatedHelper $arg
+        exit $code
+    }
+    try {
+        $dest = Set-LockScreenWallpaper $SetLock
+        Write-HelperResult $true 'lock' $dest
+        Write-AppLog 'INFO' ('锁屏壁纸已更新（辅助进程）：' + $SetLock)
+        exit 0
+    }
+    catch {
+        Write-HelperResult $false 'lock' $_.Exception.Message
+        Write-AppLog 'ERROR' ('设置锁屏壁纸失败（辅助进程）：' + $_.Exception.Message)
+        exit 1
     }
 }
+
 if ($Apply) {
     $rid = Resolve-StyleId $Apply
-    Apply-Style $rid
+    if (-not $isAdmin) {
+        # 普通权限父进程：仅注册表写入交给管理员辅助进程，资源管理器重启仍以普通权限执行
+        $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $PSCommandPath + '" -Apply "' + $rid + '" -RegistryOnly'
+        $code = Start-ElevatedHelper $arg
+        if ($code -ne 0) { exit $code }
+        if (-not $RegistryOnly) { Restart-ExplorerAndRefresh }
+    }
+    else {
+        Set-StyleRegistry $rid
+        if (-not $RegistryOnly) { Restart-ExplorerAndRefresh }
+    }
     Write-AppLog 'INFO' ('命令行切换图标风格：' + $rid)
-    Write-Output ('已切换：' + $rid + ' ' + (Get-StyleDisplayName $rid))
+    if (-not $RegistryOnly) { Write-Output ('已切换：' + $rid + ' ' + (Get-StyleDisplayName $rid)) }
     exit 0
 }
 
 # =====================================================================
 #  GUI v3.0 — 奶油白 × 玫瑰粉 清爽画廊风
 # =====================================================================
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
 if (-not ('TxwNative' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class TxwNative {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT { public int X; public int Y; }
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
     [DllImport("user32.dll")]
     public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")]
+    public static extern uint GetDpiForWindow(IntPtr hwnd);
+    [DllImport("user32.dll")]
+    public static extern uint GetDpiForSystem();
+    [DllImport("user32.dll")]
+    public static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
+    [DllImport("shcore.dll")]
+    public static extern int GetDpiForMonitor(IntPtr hmon, int dpiType, out uint dpiX, out uint dpiY);
+    public static int GetDpiAtPoint(int x, int y) {
+        try {
+            POINT pt; pt.X = x; pt.Y = y;
+            IntPtr mon = MonitorFromPoint(pt, 2);
+            if (mon != IntPtr.Zero) {
+                uint dx, dy;
+                if (GetDpiForMonitor(mon, 0, out dx, out dy) == 0 && dx > 0) return (int)dx;
+            }
+        } catch { }
+        return 0;
+    }
+    public static int SafeWindowDpi(IntPtr h) {
+        try { uint d = GetDpiForWindow(h); return (int)d; } catch { return 0; }
+    }
+    public static int SafeSystemDpi() {
+        try { uint d = GetDpiForSystem(); return (int)d; } catch { return 0; }
+    }
 }
 '@
 }
-# 声明进程级 DPI 感知（Windows Vista+）：避免 125%/150%/200% 缩放下被系统位图拉伸导致文字发虚
-try { [void][TxwNative]::SetProcessDPIAware() } catch { }
-$script:DpiScale = 1.0
-try {
-    $dpiGraphics = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
-    $dpiX = [double]$dpiGraphics.DpiX
-    $dpiGraphics.Dispose()
-    if ($dpiX -ge 96 -and $dpiX -le 384) { $script:DpiScale = [Math]::Round($dpiX / 96.0, 2) }
+# 优先 PerMonitorV2（Windows 10 1703+）：每个显示器按自身 DPI 渲染；旧系统回退进程级 DPI 感知
+$script:DpiApi = 'legacy'
+$pmv2Ok = $false
+try { $pmv2Ok = [TxwNative]::SetProcessDpiAwarenessContext([IntPtr](-4)) } catch { $pmv2Ok = $false }
+if ($pmv2Ok) { $script:DpiApi = 'permonitorv2' }
+else {
+    try { [void][TxwNative]::SetProcessDPIAware() } catch { }
+    $script:DpiApi = 'system'
 }
-catch { $script:DpiScale = 1.0 }
+# 先声明进程 DPI 感知，再加载 WinForms/Drawing，避免框架提前初始化默认 DPI 上下文
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$script:DpiScale = 1.0
+$script:StartupDpi = 96
+$dpiResolved = 0
+# 若保存过窗口位置，按窗口中心所在显示器取目标 DPI（混合 DPI 多屏也按所在屏构建界面）
+if ($script:Config -and $script:Config.window) {
+    try {
+        $ptX = [int]($script:Config.window.x + ($script:Config.window.w / 2))
+        $ptY = [int]($script:Config.window.y + ($script:Config.window.h / 2))
+        $dpiResolved = [TxwNative]::GetDpiAtPoint($ptX, $ptY)
+    }
+    catch { $dpiResolved = 0 }
+}
+if ($dpiResolved -lt 96) {
+    try { $dpiResolved = [TxwNative]::SafeSystemDpi() } catch { $dpiResolved = 0 }
+}
+if ($dpiResolved -lt 96) {
+    try {
+        $dpiGraphics = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero)
+        $dpiResolved = [int]$dpiGraphics.DpiX
+        $dpiGraphics.Dispose()
+    }
+    catch { $dpiResolved = 96 }
+}
+if ($dpiResolved -lt 96 -or $dpiResolved -gt 384) { $dpiResolved = 96 }
+$script:StartupDpi = [int]$dpiResolved
+$script:DpiScale = [Math]::Round($dpiResolved / 96.0, 2)
 if ($script:DpiScale -lt 1.0) { $script:DpiScale = 1.0 }
+$script:StartupDpiScale = $script:DpiScale
 function Get-DpiPx([double]$v) { return [int][Math]::Round($v * $script:DpiScale) }
 function New-DpiPoint([double]$x, [double]$y) { return (New-Object System.Drawing.Point((Get-DpiPx $x), (Get-DpiPx $y))) }
 function New-DpiSize([double]$w, [double]$h) {
@@ -586,13 +980,16 @@ $script:WallBuildIndex = 0
 $script:CurrentId = Get-CurrentStyle
 $script:Filter = 'all'
 $script:Applying = $false
+$script:Importing = $false
+$script:ModalDialogOpen = $false
 $script:Mode = 'icons'
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = '田曦薇 · 风格馆'
 $form.ClientSize = New-DpiSize 1260 840
-$form.MinimumSize = New-DpiSize 1120 720
 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$targetWa = $wa
+$form.MinimumSize = New-DpiSize 1120 720
 # 以 96 DPI 逻辑像素计算窗口尺寸，再统一乘以当前 DPI 缩放系数
 $waLogicalW = [double]$wa.Width / $script:DpiScale
 $waLogicalH = [double]$wa.Height / $script:DpiScale
@@ -600,6 +997,46 @@ $fitH = [Math]::Min(840, [Math]::Max(700, $waLogicalH - 50))
 $fitW = [Math]::Min(1260, [Math]::Max(1120, $waLogicalW - 60))
 $form.ClientSize = New-DpiSize $fitW $fitH
 $form.StartPosition = 'CenterScreen'
+$script:FormRef = $form
+$script:RestoreMaximized = $false
+if ($script:SettingsAllowed -and $script:Config.window) {
+    try {
+        $swin = $script:Config.window
+        $rect = New-Object System.Drawing.Rectangle([int]$swin.x, [int]$swin.y, [int]$swin.w, [int]$swin.h)
+        $best = $null; $bestArea = 0
+        foreach ($sc in [System.Windows.Forms.Screen]::AllScreens) {
+            $inter = [System.Drawing.Rectangle]::Intersect($rect, $sc.WorkingArea)
+            if ($inter.Width -gt 0 -and $inter.Height -gt 0) {
+                $area = $inter.Width * $inter.Height
+                if ($area -gt $bestArea) { $bestArea = $area; $best = $sc }
+            }
+        }
+        if ($best) {
+            $wa2 = $best.WorkingArea
+            $targetWa = $wa2
+            $rw = [Math]::Min([Math]::Max((Get-DpiPx 1120), [int]$swin.w), $wa2.Width)
+            $rh = [Math]::Min([Math]::Max((Get-DpiPx 720), [int]$swin.h), $wa2.Height)
+            $rx = [int]$swin.x
+            if ($rx -gt ($wa2.Right - (Get-DpiPx 120))) { $rx = $wa2.Right - (Get-DpiPx 120) }
+            if ($rx -lt ($wa2.Left - ($rw - (Get-DpiPx 120)))) { $rx = $wa2.Left - ($rw - (Get-DpiPx 120)) }
+            $ry = [int]$swin.y
+            if ($ry -lt $wa2.Top) { $ry = $wa2.Top }
+            if ($ry -gt ($wa2.Bottom - (Get-DpiPx 80))) { $ry = $wa2.Bottom - (Get-DpiPx 80) }
+            $form.StartPosition = 'Manual'
+            $form.Location = New-Object System.Drawing.Point($rx, $ry)
+            $form.Size = New-Object System.Drawing.Size($rw, $rh)
+            $script:RestoreMaximized = [bool]$swin.maximized
+        }
+    }
+    catch { Write-AppLog 'WARN' ('恢复窗口位置失败：' + $_.Exception.Message) }
+}
+# 小屏 / 高缩放兜底：最小尺寸不得超过所在显示器工作区，避免窗口比屏幕还大导致底栏和按钮不可见
+try {
+    $minW = [Math]::Min((Get-DpiPx 1120), [int]$targetWa.Width)
+    $minH = [Math]::Min((Get-DpiPx 720), [int]$targetWa.Height)
+    if ($minW -ge 320 -and $minH -ge 240) { $form.MinimumSize = New-Object System.Drawing.Size($minW, $minH) }
+}
+catch { }
 $form.BackColor = $C_Page
 $form.ForeColor = $C_Text
 $form.Font = Get-UIFont 9.5
@@ -731,7 +1168,7 @@ $header.Controls.AddRange(@($btnWallDir, $btnPacks))
 
 $tip = New-Object System.Windows.Forms.ToolTip
 $tip.AutoPopDelay = 5000; $tip.InitialDelay = 260; $tip.ReshowDelay = 100; $tip.ShowAlways = $true
-$tip.SetToolTip($btnWallDir, '打开壁纸库文件夹')
+$tip.SetToolTip($btnWallDir, '打开壁纸库文件夹（缺失时可导入）')
 $tip.SetToolTip($btnPacks, '打开图标包目录')
 $tip.SetToolTip($btnRandom, '随机切换（F5）')
 $tip.SetToolTip($txtSearch, '搜索图标、风格、妆容或壁纸标题（Ctrl+F / Ctrl+E）')
@@ -780,18 +1217,49 @@ $status.ForeColor = $C_Green
 $status.Font = Get-UIFont 9
 $status.TextAlign = 'MiddleLeft'
 $status.AutoEllipsis = $true
+$status.Anchor = 'Top, Left, Right'  # 窗口缩窄时状态文本自动让位给右侧入口，避免与「使用帮助 / 导入壁纸库」重叠
 $statusBar.Controls.Add($status)
+
+# 底部常驻入口：使用帮助 / 导入壁纸库 / 素材声明；与左侧状态文本和右侧计数保持固定间距
+$lblHelp = New-Object System.Windows.Forms.Label
+$lblHelp.Text = '使用帮助'
+$lblHelp.AutoSize = $false
+$lblHelp.BackColor = [System.Drawing.Color]::Transparent
+$lblHelp.ForeColor = $C_SubText
+$lblHelp.Font = Get-UIFont 8.5 ([System.Drawing.FontStyle]::Bold)
+$lblHelp.TextAlign = 'MiddleCenter'
+$lblHelp.Anchor = 'Top, Right'
+$lblHelp.Location = New-DpiPoint 772 9
+$lblHelp.Size = New-DpiSize 56 22
+$lblHelp.Cursor = [System.Windows.Forms.Cursors]::Hand
+$tip.SetToolTip($lblHelp, '查看快捷键、壁纸库导入与数据位置说明')
+$statusBar.Controls.Add($lblHelp)
+
+$lblImport = New-Object System.Windows.Forms.Label
+$lblImport.Text = '导入壁纸库'
+$lblImport.AutoSize = $false
+$lblImport.BackColor = [System.Drawing.Color]::Transparent
+$lblImport.ForeColor = $C_Accent
+$lblImport.Font = Get-UIFont 8.5 ([System.Drawing.FontStyle]::Bold)
+$lblImport.TextAlign = 'MiddleCenter'
+$lblImport.Anchor = 'Top, Right'
+$lblImport.Location = New-DpiPoint 836 9
+$lblImport.Size = New-DpiSize 84 22
+$lblImport.Cursor = [System.Windows.Forms.Cursors]::Hand
+$tip.SetToolTip($lblImport, '导入下载的壁纸库分享包 ZIP（缺失时可在空状态选择已解压文件夹）')
+$statusBar.Controls.Add($lblImport)
 
 # 底部常驻「素材声明」入口：随时可查看壁纸库版权与个人使用边界
 $lblNotice = New-Object System.Windows.Forms.Label
 $lblNotice.Text = '素材声明'
-$lblNotice.AutoSize = $true
+$lblNotice.AutoSize = $false
 $lblNotice.BackColor = [System.Drawing.Color]::Transparent
 $lblNotice.ForeColor = $C_Accent
 $lblNotice.Font = Get-UIFont 8.5 ([System.Drawing.FontStyle]::Bold)
-$lblNotice.TextAlign = 'MiddleRight'
+$lblNotice.TextAlign = 'MiddleCenter'
 $lblNotice.Anchor = 'Top, Right'
-$lblNotice.Location = New-DpiPoint 950 10
+$lblNotice.Location = New-DpiPoint 928 9
+$lblNotice.Size = New-DpiSize 64 22
 $lblNotice.Cursor = [System.Windows.Forms.Cursors]::Hand
 $tip.SetToolTip($lblNotice, '查看壁纸库版权声明与个人使用须知')
 $statusBar.Controls.Add($lblNotice)
@@ -858,6 +1326,15 @@ $lblEmptyHint.ForeColor = $C_Muted
 $lblEmptyHint.BackColor = [System.Drawing.Color]::Transparent
 $emptyPanel.Controls.Add($lblEmptyHint)
 
+# 壁纸库缺失时的引导按钮（普通搜索无结果时不显示）
+$btnEmptyImportZip = New-PillButton '导入分享包 ZIP' 74 114 140 30 'primary'
+$btnEmptyPickFolder = New-PillButton '选择已解压文件夹' 226 114 140 30 'ghost'
+$btnEmptyImportZip.Visible = $false
+$btnEmptyPickFolder.Visible = $false
+$btnEmptyImportZip.Add_Click({ try { Invoke-ImportZipDialog } catch { Write-AppLog 'ERROR' ('打开导入对话框失败：' + $_.Exception.Message) } })
+$btnEmptyPickFolder.Add_Click({ try { Invoke-ImportFolderDialog } catch { Write-AppLog 'ERROR' ('打开文件夹选择对话框失败：' + $_.Exception.Message) } })
+$emptyPanel.Controls.AddRange(@($btnEmptyImportZip, $btnEmptyPickFolder))
+
 function Set-EmptyStatePos {
     $minArea = Get-DpiPx 200
     $gap = Get-DpiPx 150
@@ -875,9 +1352,22 @@ function Set-EmptyStatePos {
     if ($x -lt $edge) { $x = $edge }
     $emptyPanel.Location = New-Object System.Drawing.Point($x, $y)
 }
-function Show-EmptyState([string]$title, [string]$hint = '') {
+function Show-EmptyState([string]$title, [string]$hint = '', [switch]$LibraryActions) {
     $lblEmptyTitle.Text = $title
     $lblEmptyHint.Text = $hint
+    if ($LibraryActions) {
+        $emptyPanel.Size = New-DpiSize 440 160
+        $lblEmptyHint.Location = New-DpiPoint 16 62
+        $lblEmptyHint.Size = New-DpiSize 408 40
+    }
+    else {
+        $emptyPanel.Size = New-DpiSize 440 112
+        $lblEmptyHint.Location = New-DpiPoint 16 64
+        $lblEmptyHint.Size = New-DpiSize 408 22
+    }
+    Set-RoundRegion $emptyPanel (Get-DpiPx 20)  # 面板高度在 112/160 间切换，必须同步重建圆角 Region，否则底部按钮会被旧 Region 裁掉
+    $btnEmptyImportZip.Visible = [bool]$LibraryActions
+    $btnEmptyPickFolder.Visible = [bool]$LibraryActions
     Set-EmptyStatePos
     $emptyPanel.Visible = $true
     $emptyPanel.BringToFront()
@@ -925,6 +1415,7 @@ function Add-CategoryTab([string]$id, [string]$text) {
             $script:Filter = [string]$s.Tag
             Update-TabStyles $script:TabButtons $script:Filter
             Update-Filter
+            Save-AppSettings
         })
     $script:TabButtons += $b
 }
@@ -963,7 +1454,7 @@ function Invoke-Apply([string]$id) {
         $status.ForeColor = $C_Amber
         $status.Text = ('正在切换：' + $nm + ' … 资源管理器刷新中')
         [System.Windows.Forms.Application]::DoEvents()
-        Apply-Style $id
+        Invoke-StyleChange $id
         $script:CurrentId = $id
         Write-AppLog 'INFO' ('切换图标风格：' + $id)
         Update-CurrentUI
@@ -1297,25 +1788,24 @@ function Set-DesktopWallpaper([string]$path) {
     Start-Sleep -Milliseconds 350
 }
 
-function Set-LockScreenWallpaper([string]$src) {
-    $destDir = Join-Path $env:SystemRoot 'Web\Screen'
-    if (-not (Test-Path -LiteralPath $destDir)) { throw ('找不到系统锁屏图片目录：' + $destDir) }
-    $ext = [System.IO.Path]::GetExtension($src)
-    if (-not $ext) { $ext = '.jpg' }
-    $dest = Join-Path $destDir ('TxwLock_' + (Get-Date -Format 'yyyyMMdd_HHmmss_fff') + $ext)
-    Copy-Item -LiteralPath $src -Destination $dest -Force
-    $csp = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'
-    if (-not (Test-Path $csp)) { New-Item -Path $csp -Force | Out-Null }
-    New-ItemProperty -Path $csp -Name LockScreenImagePath -Value $dest -PropertyType String -Force | Out-Null
-    New-ItemProperty -Path $csp -Name LockScreenImageUrl -Value $dest -PropertyType String -Force | Out-Null
-    New-ItemProperty -Path $csp -Name LockScreenImageStatus -Value 1 -PropertyType DWord -Force | Out-Null
-    try { Set-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager' -Name RotatingLockScreenEnabled -Value 0 -ErrorAction SilentlyContinue } catch { }
-    # 只保留本次生成的 TxwLock_*（文件名自带毫秒时间戳）。不能按 LastWriteTime 排序：
-    # Copy-Item 会保留源文件的修改时间，旧锁屏副本可能比新副本“更新”而被误删。
-    Get-ChildItem -LiteralPath $destDir -Filter 'TxwLock_*' -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -ine $dest } |
-        Remove-Item -Force -ErrorAction SilentlyContinue
-    return $dest
+function Invoke-SetLockAsAdmin([string]$src) {
+    if (-not $src -or -not (Test-Path -LiteralPath $src -PathType Leaf)) { throw '锁屏壁纸文件不存在' }
+    if ($isAdmin) { [void](Set-LockScreenWallpaper $src); return }
+    try { if (Test-Path -LiteralPath $HelperResultFile) { Remove-Item -LiteralPath $HelperResultFile -Force -ErrorAction SilentlyContinue } } catch { }
+    $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $PSCommandPath + '" -SetLock "' + $src + '"'
+    $code = Start-ElevatedHelper $arg
+    if ($code -eq 1223) { throw '已取消管理员授权，锁屏壁纸未更改' }
+    $res = $null
+    try {
+        if (Test-Path -LiteralPath $HelperResultFile) {
+            $res = Get-Content -LiteralPath $HelperResultFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        }
+    }
+    catch { }
+    if ($code -eq 0) { return }  # 退出码 0 即表示辅助进程已完成锁屏写入；结果文件仅用于补充失败原因
+    $msg = '管理员辅助进程未完成（退出码 ' + $code + '）'
+    if ($res -and $res.message) { $msg = [string]$res.message }
+    throw ('设置锁屏失败：' + $msg)
 }
 
 function Get-DesktopWallpaperPath {
@@ -1389,7 +1879,10 @@ function Update-WallUsageBadges {
         elseif ($isL) { $txt = '锁屏' }
         if ($txt) {
             if ($c.UsageBadge.Text -ne $txt) { $c.UsageBadge.Text = $txt }
-            if ($c.UsageBadge.Width -ne $w) { $c.UsageBadge.Width = $w }
+            if ($c.UsageBadge.Width -ne $w) {
+                $c.UsageBadge.Width = $w
+                if ($c.UsageBadge.Visible) { Set-RoundRegion $c.UsageBadge (Get-DpiPx 9) }
+            }
         }
         $vis = [bool]($isD -or $isL)
         if ($c.UsageBadge.Visible -ne $vis) {
@@ -1521,7 +2014,7 @@ function Invoke-WallAction([string]$kind) {
         $label = $script:SelSet.Id + ' / ' + $script:SelSet.Files[$script:SelIndex]
         if ($kind -eq 'desktop' -or $kind -eq 'both') { Set-DesktopWallpaper $script:SelFullPath }
         if ($kind -eq 'lock' -or $kind -eq 'both') {
-            [void](Set-LockScreenWallpaper $script:SelFullPath)
+            Invoke-SetLockAsAdmin $script:SelFullPath
             Save-LockWallState $script:SelFullPath
         }
         $msg = '已设为桌面壁纸：' + $label
@@ -1578,7 +2071,7 @@ function Update-WallFilter {
         foreach ($b in @($btnPrevImg, $btnNextImg, $btnSetDesktop, $btnSetLock, $btnSetBoth, $btnWallRandom, $btnOpenSetFolder)) {
             if ($b.Enabled) { $b.Enabled = $false }
         }
-        if ($script:Mode -eq 'wall') { Show-EmptyState '未找到壁纸库' '请将壁纸库放到「图片\田曦薇壁纸库」，或用 -WallpaperDir 指定目录' }
+        if ($script:Mode -eq 'wall') { Show-EmptyState '未找到壁纸库' '可直接导入下载的分享包 ZIP，或选择已解压的壁纸库文件夹' -LibraryActions }
     }
     else {
         $lblCount.Text = ('显示 ' + $shown + ' / ' + $script:WallSets.Count + ' 套 · ' + $shownImgs + ' 张')
@@ -1598,6 +2091,7 @@ function Add-WallTab([string]$id, [string]$text) {
             $script:WallFilter = [string]$s.Tag
             Update-TabStyles $script:WallTabButtons $script:WallFilter
             Update-WallFilter
+            Save-AppSettings
         })
     $script:WallTabButtons += $b
 }
@@ -1862,6 +2356,7 @@ function Set-WallLayout {
     Set-RoundRegion $lblWallNow (Get-DpiPx 15)
     $lblWallHint.Visible = ($h -ge (Get-DpiPx 560))
     try { Update-WallNowPill } catch { }
+    try { if ($emptyPanel -and $emptyPanel.Visible -and $script:Mode -eq 'wall') { Set-EmptyStatePos } } catch { }  # 布局更新后重新居中空状态卡片
 }
 # 拖拽缩放窗口时用 30ms 定时器合并重排（节流），松手后只做一次完整布局
 $script:LayoutTimer = New-Object System.Windows.Forms.Timer
@@ -1920,6 +2415,118 @@ function Set-Mode([string]$m) {
         Update-Filter
         Update-CurrentUI
     }
+    Save-AppSettings
+}
+
+# ---------- 壁纸库导入（应用内一键完成） ----------
+function Get-ImportSeedDir {
+    try {
+        $dl = Join-Path $env:USERPROFILE 'Downloads'
+        if ($dl -and (Test-Path -LiteralPath $dl)) { return $dl }
+    }
+    catch { }
+    try { $pics = [Environment]::GetFolderPath('MyPictures'); if ($pics -and (Test-Path -LiteralPath $pics)) { return $pics } } catch { }
+    return $Root
+}
+function Restart-GalleryUiAfterSettingChange {
+    try { Save-AppSettings -WithWindow } catch { }
+    $arg = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $PSCommandPath + '"'
+    Write-AppLog 'INFO' '壁纸库已更新，正在以普通权限重新载入界面'
+    Start-Process -FilePath 'powershell.exe' -ArgumentList $arg | Out-Null
+    $form.Close()
+}
+function Complete-WallpaperImport([string]$rootPath) {
+    $script:Config.wallpaperLib = $rootPath
+    # 导入完成后自动进入壁纸模式并回到「全部」，避免旧筛选在新壁纸库上无结果
+    $script:Mode = 'wall'
+    $script:WallFilter = 'ALL'
+    $script:SelSid = ''
+    $script:Config.lastWallSet = ''
+    Save-AppSettings -WithWindow
+    $status.ForeColor = $C_Green
+    $status.Text = '✓ 壁纸库已就绪，正在重新载入界面…'
+    [System.Windows.Forms.Application]::DoEvents()
+    Restart-GalleryUiAfterSettingChange
+}
+function Invoke-ImportSelectedPath([string]$sel) {
+    if (-not $sel -or $script:Importing) { return }
+    $script:Importing = $true
+    try {
+        $status.ForeColor = $C_Amber
+        $status.Text = '正在准备壁纸库，请稍候…'
+        [System.Windows.Forms.Application]::DoEvents()
+        $cb = {
+            param($done, $total)
+            try {
+                $status.ForeColor = $C_Amber
+                $status.Text = ('正在解压壁纸库… ' + $done + ' / ' + $total)
+                [System.Windows.Forms.Application]::DoEvents()
+            }
+            catch { }
+        }
+        $root = Import-WallpaperInput $sel $cb
+        $script:Importing = $false
+        Write-AppLog 'INFO' ('导入壁纸库：' + $sel + ' → ' + $root)
+        Complete-WallpaperImport $root
+    }
+    catch {
+        $script:Importing = $false
+        Write-AppLog 'ERROR' ('导入壁纸库失败：' + $_.Exception.Message)
+        $status.ForeColor = $C_Red
+        $status.Text = '导入失败：' + $_.Exception.Message
+        try {
+            $script:ModalDialogOpen = $true
+            [void][System.Windows.Forms.MessageBox]::Show($form, ('导入壁纸库失败：' + "`n" + $_.Exception.Message), '导入壁纸库', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning)
+        }
+        catch { }
+        finally { $script:ModalDialogOpen = $false }
+    }
+    finally { $script:Importing = $false }
+}
+function Invoke-ImportZipDialog {
+    if ($script:Importing) { return }
+    $dlg = New-Object System.Windows.Forms.OpenFileDialog
+    $dlg.Title = '选择壁纸库分享包 ZIP'
+    $dlg.Filter = '壁纸库分享包 (*.zip)|*.zip|所有文件 (*.*)|*.*'
+    $dlg.CheckFileExists = $true
+    $dlg.Multiselect = $false
+    $dlg.InitialDirectory = Get-ImportSeedDir
+    $res = [System.Windows.Forms.DialogResult]::Cancel
+    $sel = ''
+    $script:ModalDialogOpen = $true
+    try {
+        $res = $dlg.ShowDialog($form)
+        if ($res -eq [System.Windows.Forms.DialogResult]::OK) { $sel = $dlg.FileName }
+    }
+    finally { $dlg.Dispose(); $script:ModalDialogOpen = $false }
+    if ($res -ne [System.Windows.Forms.DialogResult]::OK -or -not $sel) { return }
+    $pics = ''
+    try { $pics = [Environment]::GetFolderPath('MyPictures') } catch { }
+    if ($pics) {
+        $target = Join-Path $pics '田曦薇壁纸库'
+        if (Test-Path -LiteralPath $target) {
+            $ans = [System.Windows.Forms.DialogResult]::No
+            $script:ModalDialogOpen = $true
+            try { $ans = [System.Windows.Forms.MessageBox]::Show($form, ('导入将替换「图片\田曦薇壁纸库」现有壁纸库（约 865 MB，视磁盘速度需数秒至数十秒；旧库会先备份，失败自动回滚）。' + "`n`n是否继续？"), '导入壁纸库', [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question) }
+            finally { $script:ModalDialogOpen = $false }
+            if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+        }
+    }
+    Invoke-ImportSelectedPath $sel
+}
+function Invoke-ImportFolderDialog {
+    if ($script:Importing) { return }
+    $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+    $dlg.Description = '选择已解压的壁纸库文件夹（需包含 00_总览\壁纸库清单.json）'
+    $dlg.ShowNewFolderButton = $false
+    try { $dlg.SelectedPath = Get-ImportSeedDir } catch { }
+    $script:ModalDialogOpen = $true
+    try {
+        if ($dlg.ShowDialog($form) -ne [System.Windows.Forms.DialogResult]::OK) { return }
+        $sel = $dlg.SelectedPath
+    }
+    finally { $dlg.Dispose(); $script:ModalDialogOpen = $false }
+    Invoke-ImportSelectedPath $sel
 }
 
 # Events
@@ -1961,8 +2568,9 @@ $btnRandom.Add_Click({
     })
 $btnWallDir.Add_Click({
         if (-not (Open-InExplorer $WallpaperLib)) {
+            Set-Mode 'wall'
             $status.ForeColor = $C_Amber
-            $status.Text = '未找到壁纸库：请将壁纸库放到「图片\田曦薇壁纸库」，或用 -WallpaperDir 指定目录'
+            $status.Text = '未找到壁纸库：可点击「导入壁纸库」选择分享包 ZIP 或已解压文件夹'
         }
     })
 $btnPacks.Add_Click({ [void](Open-InExplorer $Root) })
@@ -1981,6 +2589,17 @@ $lblNotice.Add_Click({
             $status.ForeColor = $C_Amber
             $status.Text = '无法打开版权声明，请手动查看：' + $doc
         }
+    })
+$lblHelp.Add_Click({
+        try {
+            $script:ModalDialogOpen = $true
+            [void][System.Windows.Forms.MessageBox]::Show($form, (Get-HelpText), '使用帮助', [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        }
+        catch { Write-AppLog 'WARN' ('打开使用帮助失败：' + $_.Exception.Message) }
+        finally { $script:ModalDialogOpen = $false }
+    })
+$lblImport.Add_Click({
+        try { Invoke-ImportZipDialog } catch { Write-AppLog 'ERROR' ('打开导入对话框失败：' + $_.Exception.Message) }
     })
 $btnModeIcons.Add_Click({ Set-Mode 'icons' })
 $btnModeWall.Add_Click({ Set-Mode 'wall' })
@@ -2024,13 +2643,93 @@ $form.Add_KeyDown({
             if ($script:SelSet) { $script:SelIndex++; Show-WallFile }; $e.SuppressKeyPress = $true
         }
     })
+$script:SettingsSaveTimer = New-Object System.Windows.Forms.Timer
+$script:SettingsSaveTimer.Interval = 600
+$script:SettingsSaveTimer.Add_Tick({
+        try {
+            $script:SettingsSaveTimer.Stop()
+            Save-AppSettings -WithWindow
+        }
+        catch { }
+    })
+$script:DpiWatchTimer = New-Object System.Windows.Forms.Timer
+$script:DpiWatchTimer.Interval = 350
+$script:DpiMismatchTicks = 0
+$script:RestartingForDpi = $false
+function Restart-GalleryUiForDpi([int]$newDpi) {
+    if ($script:RestartingForDpi) { return }
+    $now = Get-Date
+    if ($script:Config.dpiRestartAt) {
+        try {
+            $last = [datetime]::Parse([string]$script:Config.dpiRestartAt)
+            if (([TimeSpan]($now - $last)).TotalSeconds -lt 6) {
+                Write-AppLog 'WARN' ('DPI 重建防循环保护：' + $script:Config.dpiRestartAt)
+                $script:StartupDpiScale = [Math]::Round($newDpi / 96.0, 2)
+                return
+            }
+        }
+        catch { }
+    }
+    $script:RestartingForDpi = $true
+    try {
+        $script:DpiWatchTimer.Stop()
+        $script:SettingsSaveTimer.Stop()
+        $script:Config.dpiRestartAt = $now.ToString('o')
+        Save-AppSettings -WithWindow
+        $arg = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $PSCommandPath + '"'
+        if ($script:ExplicitWallpaperDir) {
+            # 末尾反斜杠在 Windows 命令行引号前必须加倍，否则会转义闭合引号
+            $wdirArg = ([string]$script:ExplicitWallpaperDir) -replace '(\\+)$', '$1$1'
+            $arg += (' -WallpaperDir "' + $wdirArg + '"')
+        }
+        Write-AppLog 'INFO' ('检测到跨显示器 DPI 变化 ' + $script:StartupDpi + ' → ' + $newDpi + '，正在按新 DPI 重建界面')
+        Start-Process -FilePath 'powershell.exe' -ArgumentList $arg | Out-Null
+        $form.Close()
+    }
+    catch {
+        $script:RestartingForDpi = $false
+        Write-AppLog 'ERROR' ('按新 DPI 重建界面失败：' + $_.Exception.Message)
+    }
+}
+$script:DpiWatchTimer.Add_Tick({
+        try {
+            if ($script:RestartingForDpi -or $script:SnapshotPath -or -not $form.Visible -or $script:Importing) { return }
+            if ($script:ModalDialogOpen) { $script:DpiMismatchTicks = 0; return }  # 模态对话框打开期间延后重建，关闭后再检测
+            if ($form.WindowState -eq [System.Windows.Forms.FormWindowState]::Minimized) { return }
+            if ([System.Windows.Forms.Control]::MouseButtons -ne [System.Windows.Forms.MouseButtons]::None) { $script:DpiMismatchTicks = 0; return }  # 拖动中不重建，松手后再检测
+            $curDpi = 0
+            try { $curDpi = [TxwNative]::SafeWindowDpi($form.Handle) } catch { $curDpi = 0 }
+            if ($curDpi -lt 96 -or $curDpi -gt 384) { return }
+            $curScale = [Math]::Round($curDpi / 96.0, 2)
+            if ([Math]::Abs($curScale - $script:StartupDpiScale) -gt 0.01) {
+                $script:DpiMismatchTicks++
+                if ($script:DpiMismatchTicks -ge 2) {
+                    $script:DpiMismatchTicks = 0
+                    Restart-GalleryUiForDpi $curDpi
+                }
+            }
+            else { $script:DpiMismatchTicks = 0 }
+        }
+        catch { }
+    })
+$form.Add_Move({
+        try { $script:SettingsSaveTimer.Stop(); $script:SettingsSaveTimer.Start() } catch { }
+    })
 $form.Add_Resize({
         try {
             if ($emptyPanel.Visible) { Set-EmptyStatePos }
             $script:LayoutTimer.Stop()
             $script:LayoutTimer.Start()
+            $script:SettingsSaveTimer.Stop()
+            $script:SettingsSaveTimer.Start()
         }
         catch { }
+    })
+$form.Add_FormClosing({
+        param($s, $e)
+        if ($script:Importing) { try { $e.Cancel = $true } catch { }; return }
+        try { $script:DpiWatchTimer.Stop(); $script:SettingsSaveTimer.Stop(); $script:LayoutTimer.Stop(); $script:WallWarmTimer.Stop() } catch { }
+        if (-not $script:SnapshotPath) { try { Save-AppSettings -WithWindow } catch { } }
     })
 
 $script:SnapshotPath = $Snapshot
@@ -2042,7 +2741,7 @@ $form.Add_Shown({
             $form.Activate()
             # 启动时不抢占搜索框焦点，先完整展示占位提示；点击或 Ctrl+F 再进入聚焦态
             try { $form.ActiveControl = $null } catch { }
-            if ($script:SnapMode -eq 'wall') {
+            if ($script:SnapshotPath -and $script:SnapMode -eq 'wall') {
                 Set-Mode 'wall'
                 if ($script:SnapFilter) {
                     $script:WallFilter = [string]$script:SnapFilter
@@ -2051,10 +2750,35 @@ $form.Add_Shown({
                 }
                 if ($script:SnapSet) { Select-WallSet $script:SnapSet }
             }
-            else { Set-Mode 'icons' }
+            elseif ($script:SnapshotPath) {
+                Set-Mode 'icons'
+            }
+            else {
+                if ($script:SettingsAllowed) {
+                    if ($script:Config.iconFilter) {
+                        $script:Filter = [string]$script:Config.iconFilter
+                        Update-TabStyles $script:TabButtons $script:Filter
+                    }
+                    if ($script:Config.wallFilter) {
+                        $script:WallFilter = [string]$script:Config.wallFilter
+                        Update-TabStyles $script:WallTabButtons $script:WallFilter
+                    }
+                }
+                $startMode = 'icons'
+                if ($script:SettingsAllowed -and [string]$script:Config.mode -eq 'wall') { $startMode = 'wall' }
+                $savedLastSet = ''
+                if ($script:SettingsAllowed) { $savedLastSet = [string]$script:Config.lastWallSet }
+                Set-Mode $startMode
+                if ($script:SettingsAllowed -and $startMode -eq 'wall' -and $savedLastSet) {
+                    $savedCard = @($script:WallCards | Where-Object { $_.Id -eq $savedLastSet }) | Select-Object -First 1
+                    if ($savedCard -and $savedCard.Panel.Visible) { Select-WallSet $savedLastSet }
+                }
+                if ($script:RestoreMaximized) { try { $form.WindowState = [System.Windows.Forms.FormWindowState]::Maximized } catch { } }
+            }
             # 图标模式下空闲预热壁纸卡片（分片，不阻塞操作）；快照模式无需预热
             if ($script:Mode -eq 'icons' -and -not $script:SnapshotPath) { try { $script:WallWarmTimer.Start() } catch { } }
             [System.Windows.Forms.Application]::DoEvents()
+            if (-not $script:SnapshotPath -and $script:SettingsAllowed) { try { $script:DpiWatchTimer.Start() } catch { } }
             if ($script:SnapshotPath) {
                 try {
                     $form.Refresh()

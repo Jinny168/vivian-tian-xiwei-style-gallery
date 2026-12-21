@@ -1,4 +1,4 @@
-# Changelog
+﻿# Changelog
 
 本项目的所有重要变更都会记录在此文件。
 
@@ -9,6 +9,56 @@
 ### Documentation
 
 - 仓库公开后更新 README 与 Release 说明：移除「私有仓库 / 需授权下载」提示，克隆方式改为公开 HTTPS，并明确供粉丝个人下载使用；功能代码无改动。
+
+## [3.2.0] - 2026-12-21
+
+本版本按「剩余已知限制继续突破 + 评估并只增加必要功能 + 降低使用门槛」推进：拆解整进程提权、实现跨显示器 DPI 自动重建，并新增应用内壁纸库导入、设置记忆、双击启动、使用帮助与诊断；不新增无关功能。
+
+### Added
+
+- **设置持久化**：新增 `%LOCALAPPDATA%\TianXiweiStyleGallery\settings.json`（临时文件原子替换），保存并恢复模式、图标/壁纸筛选、最近壁纸套、自定义壁纸库、窗口位置/大小/最大化与 `dpiRestartAt`；`Read-SettingsFile` 校验枚举与窗口范围，损坏配置自动回退默认值并写日志。
+- **应用内导入壁纸库**：新增 `Expand-WallpaperArchive` / `Import-WallpaperInput` / `Get-WallpaperManifestRoot`，支持分享包 ZIP、已解压文件夹与清单 JSON；ZIP 逐条校验路径前缀并拒绝绝对路径/盘符路径以防止 Zip Slip、临时目录解压、按 25 条更新进度，再以「旧库备份 → 新库就位 → 清理备份」事务式替换到 `图片\田曦薇壁纸库`（失败自动回滚）；空状态新增「导入分享包 ZIP」「选择已解压文件夹」按钮，底栏新增「导入壁纸库」入口；导入完成自动进入壁纸模式「全部」并重建界面。
+- **命令行导入与诊断**：新增 `-ImportWallpaper <路径>` 写入设置；新增 `-Doctor` 输出版本、PowerShell/CLR、系统、权限、壁纸库状态、设置与日志路径。
+- **双击启动器**：新增 ASCII `Start-Gallery.cmd`，自动定位同目录 `*_v2.ps1` 并以 `-STA -WindowStyle Hidden` 启动。
+- **使用帮助**：底栏新增「使用帮助」入口与 `Get-HelpText`，涵盖图标/壁纸操作、壁纸库导入、快捷键、数据位置与最新 Release 链接。
+- **PerMonitorV2 与跨屏 DPI 重建**：`TxwNative` 新增 `SetProcessDpiAwarenessContext`、`GetDpiForWindow`、`GetDpiForSystem`、`MonitorFromPoint`/`GetDpiForMonitor`；启动按保存窗口中心定位显示器 DPI；350ms `DpiWatchTimer` 连续两次检测到 DPI 不一致后保存状态并以普通权限重启重建（6 秒防循环）；旧系统回退系统级 DPI 感知。
+- **锁屏辅助结果回传**：新增 `helper_result.json`（`ok/action/message/at`）与 `-SetLock` 辅助流程，GUI 可显示失败原因；UAC 取消识别（Win32 1223）并友好提示。
+- **回归测试**：静态 34 + 命令行 6 + 运行时 74 = **114 条断言**；新增设置往返、ZIP 导入 / Zip Slip / 绝对路径与盘符条目拦截 / 重复导入备份清理、`-Doctor`、隔离 LocalAppData `-ImportWallpaper`、`-RegistryOnly` 校验、PerMonitorV2/启动 DPI、底栏四入口不重叠、使用帮助、测试模式禁用设置等断言。
+
+### Changed
+
+- **最小权限架构**：移除 GUI 启动自提权，界面始终普通权限运行；`Apply-Style` 拆为 `Set-StyleRegistry`（仅写注册表）与 `Restart-ExplorerAndRefresh`（普通权限刷新/重启 explorer）；`-Apply` 非管理员时仅启动带 `-RegistryOnly` 的临时管理员辅助进程，资源管理器由非提权父进程重启；`Set-LockScreenWallpaper` 提前定义供 `-SetLock` 辅助进程调用。
+- 底栏重新排布为「状态文字 → 使用帮助 → 导入壁纸库 → 素材声明 → 计数」，保持固定 8px/28px 间距与不重叠；状态文字改为随窗口宽度自动收缩，避免缩窄窗口时与右侧入口重叠；`壁纸库`按钮在目录缺失时切到壁纸模式并显示导入引导。
+- 窗口支持恢复上次位置/大小/最大化，位置按工作区与交叠面积校验；DPI 按目标显示器加载；最小窗口尺寸按目标显示器工作区封顶，避免小屏/高缩放下窗口超出屏幕；拖动窗口、导入中与模态对话框打开期间暂缓 DPI 重建。
+- 壁纸库解析顺序扩展为 `-WallpaperDir` → `TXW_WALLPAPER_LIB` → settings 保存路径（有效时） → `图片\田曦薇壁纸库` → `%USERPROFILE%\Pictures\田曦薇壁纸库` → 脚本目录。
+- 正常 GUI 由 `$script:SettingsAllowed` 控制自动保存；测试模式/`-Snapshot`/`-List`/`-Apply`/`-SetLock` 不读写真实设置，`-Doctor`/`-ImportWallpaper` 只读加载设置（CLI 导入仅更新 `wallpaperLib` 并保留其余字段）；`Start-Gallery.cmd` 为 ASCII + CRLF。
+- README、CHANGELOG 与新增 `v3.2.0_迭代升级报告.md` 同步更新；README 的路线图将整进程提权与混合 DPI 从已知限制中移除。
+
+### Fixed
+
+- 修复整进程管理员运行导致资源管理器被提权重启、界面权限面过大的问题。
+- 修复混合 DPI 多显示器跨屏后界面仍使用启动屏缩放系数的问题（改为检测后按新 DPI 重建）。
+- 修复壁纸库缺失时用户只能手动找目录/解压的问题（改为空状态与底栏均提供导入入口）。
+- 修复每次启动都丢失上次模式/筛选/窗口位置的问题（改为设置持久化）。
+
+### Security
+
+- 提权辅助参数在启动前拒绝引号/换行；`-SetLock` 路径做存在性与字符校验；`-RegistryOnly`、`-Doctor`、`-ImportWallpaper` 等参数增加互斥与前置校验。
+- ZIP 导入拒绝 Zip Slip、绝对路径与盘符路径，并在替换前备份旧库、失败自动回滚；导入过程禁止并发触发与误关闭；配置文件读取校验枚举、窗口范围与壁纸套 ID；设置采用临时文件 + 替换写入；锁屏辅助结果文件在每次调用前清理旧内容；锁屏辅助以退出码 0 作为成功权威依据，兼容不同 UAC 管理员配置下的结果文件位置差异。
+
+### Tests
+
+- **Windows 5.1 + WinForms 实机回归 114 / 114 全部通过**（2026-12-21 08:35，Windows 11 单显示器 3840×2160 @150%，Windows PowerShell 5.1，`DpiApi=permonitorv2`、启动 144 DPI）：静态 34 + 命令行 6 + 运行时 74；结果已写入 `测试/测试结果.json`，`测试/截图/空状态_*.png` 与 `预览图/界面预览_*.png` 已按 v3.2.0 实机画面重生成。
+- 实机额外验证：隔离 `LOCALAPPDATA` 下 `Start-Gallery.cmd` 启动出窗（标题「田曦薇 · 风格馆」）；真实 GUI 关闭时写入 `settings.json`（模式/筛选/窗口 1912×1316）；壁纸库缺失时真实界面正确显示带「导入分享包 ZIP / 选择已解压文件夹」的空状态引导卡片。
+- 测试脚本兼容修正：Windows PowerShell 5.1 下 `$env:TEMP` 为 8.3 短路径（`ADMINI~1`），ZIP 导入测试目标路径改用 `[IO.Path]::GetFullPath()` 归一化；新增「ZIP 绝对路径/盘符条目被拦截且旧库不受影响」断言；另保留 PowerShell 7.4.6 下静态 34/34 与 settings/ZIP 核心函数单测结果。
+- 跨显示器混合 DPI 的物理双屏切换因本机为单显示器未能实机复现，相关 PerMonitorV2 启动、DPI 解析、保存重启与防循环逻辑通过代码审查、静态与单元测试覆盖。
+
+### Known Issues
+
+- 每次写入图标注册表 / 设置锁屏仍需用户确认 UAC（Windows 安全边界，最小权限架构的有意取舍）。
+- 跨显示器 DPI 变化采用保存后退重建而非逐控件实时重排；模态对话框打开期间的 DPI 变化会在关闭后处理；旧版 Windows 回退系统级 DPI 感知；本次实机回归使用单显示器 150% 环境，双屏不同 DPI 的物理拖动切换仍建议实际硬件复测。
+- ZIP 导入为整包替换，没有断点续传或内置下载器，需要用户先下载分享包并预留临时解压空间；替换前会临时备份旧库并在成功后删除，失败时自动回滚。
+- 真实系统改动不在自动化测试中执行；壁纸库版权边界与仓库体积限制保持不变。
 
 ## [3.1.0] - 2026-12-20
 

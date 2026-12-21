@@ -58,9 +58,9 @@ Add-Item '静态' '集中日志 Write-AppLog + 256KB 轮转' ($src.Contains('fun
 $logKeys = @("Write-AppLog 'ERROR' ('切换图标风格失败：'", "Write-AppLog 'ERROR' ('设置壁纸失败 ['", "Write-AppLog 'WARN' ('保存壁纸状态失败：'", "Write-AppLog 'WARN' ('壁纸卡片空闲预热中断：'", "Write-AppLog 'ERROR' ('保存快照失败：'")
 $logHits = @($logKeys | Where-Object { $src.Contains($_) }).Count
 Add-Item '静态' '关键失败路径写入日志（风格/壁纸/状态/预热/快照）' ($logHits -eq $logKeys.Count) ("hits=$logHits/$($logKeys.Count)")
-Add-Item '静态' 'CLI 提权透传 SnapFilter/WallpaperDir，-Snapshot 不提权' ($src.Contains(' -SnapFilter "') -and $src.Contains(' -WallpaperDir "') -and $src.Contains('if (-not $Snapshot)') -and $src.Contains('参数 -Apply 包含非法字符')) ''
+Add-Item '静态' '普通权限 UI + 按需提权辅助进程（-RegistryOnly / -SetLock）' ((-not $src.Contains('Apply-Style')) -and $src.Contains('function Set-StyleRegistry') -and $src.Contains('function Restart-ExplorerAndRefresh') -and $src.Contains('function Invoke-StyleChange') -and $src.Contains(' -RegistryOnly') -and $src.Contains('function Invoke-SetLockAsAdmin') -and $src.Contains('function Start-ElevatedHelper') -and $src.Contains('参数 -Apply 包含非法字符')) ''
 Add-Item '静态' 'Esc 先清空搜索再关闭窗口 + Ctrl+E 聚焦搜索 + 清空按钮提示' ($src.Contains('搜索框有内容时 Esc 先清空搜索') -and $src.Contains('Keys]::E') -and $src.Contains('清空搜索（Esc）')) ''
-Add-Item '静态' '壁纸库缺失时给出空状态、计数文案与按钮禁用' ($src.Contains('未找到壁纸库') -and $src.Contains('-WallpaperDir 指定目录') -and $src.Contains('壁纸库未找到')) ''
+Add-Item '静态' '壁纸库缺失时给出空状态、引导导入按钮与计数文案' ($src.Contains('未找到壁纸库') -and $src.Contains('-LibraryActions') -and $src.Contains('可直接导入下载的分享包 ZIP') -and $src.Contains('$btnEmptyImportZip') -and $src.Contains('壁纸库未找到')) ''
 Add-Item '静态' '位图资源释放加固（Load-Bitmap finally / ImageAttributes 兜底释放）' ((($src -match '(?s)function Load-Bitmap.*?finally')) -and $src.Contains('if ($ia) { try { $ia.Dispose() } catch { } }')) ''
 
 # v3.1.0：进程级高 DPI 感知 + 布局按 DPI 缩放 + 素材声明入口
@@ -68,6 +68,19 @@ Add-Item '静态' '声明进程级 DPI 感知并计算 DpiScale' ($src.Contains(
 Add-Item '静态' '布局尺寸/坐标统一经过 DPI 缩放辅助函数' ($src.Contains('function New-DpiPoint') -and $src.Contains('function New-DpiSize') -and $src.Contains('function New-DpiPadding') -and $src.Contains('New-DpiPoint $x $y') -and $src.Contains('New-DpiSize $w $h')) ''
 Add-Item '静态' '含底部素材声明入口并加载壁纸库版权声明文档' ($src.Contains("`$lblNotice.Text = '素材声明'") -and $src.Contains('壁纸库版权声明.md') -and $src.Contains('notepad.exe')) ''
 Add-Item '静态' '仓库包含壁纸库版权声明文档' (Test-Path -LiteralPath (Join-Path $Root '壁纸库版权声明.md')) ''
+
+# v3.2.0：最小权限按需提权 + PerMonitorV2 跨屏 DPI + 设置记忆 + 一键导入 + 双击启动 / 诊断
+Add-Item '静态' 'PerMonitorV2 感知 + 跨显示器 DPI 自动重建（含防循环）' ($src.Contains('SetProcessDpiAwarenessContext') -and $src.Contains('GetDpiForMonitor') -and $src.Contains('function Restart-GalleryUiForDpi') -and $src.Contains('DpiWatchTimer') -and $src.Contains('dpiRestartAt')) ''
+Add-Item '静态' '设置持久化 settings.json 并恢复窗口/模式/筛选/自定义壁纸库' ($src.Contains('settings.json') -and $src.Contains('function Read-SettingsFile') -and $src.Contains('function Write-SettingsFile') -and $src.Contains('function Save-AppSettings') -and $src.Contains('$script:Config.wallpaperLib') -and $src.Contains('$script:Config.lastWallSet')) ''
+Add-Item '静态' '应用内壁纸库导入支持 ZIP/文件夹/清单 JSON 且防 Zip Slip' ($src.Contains('function Expand-WallpaperArchive') -and $src.Contains('function Import-WallpaperInput') -and $src.Contains('function Get-WallpaperManifestRoot') -and $src.Contains('压缩包包含非法路径') -and $src.Contains('function Invoke-ImportZipDialog') -and $src.Contains('function Invoke-ImportFolderDialog') -and $src.Contains('-ImportWallpaper')) ''
+Add-Item '静态' '提权辅助进程通过 helper_result.json 回传结果并校验引号/换行' ($src.Contains('helper_result.json') -and $src.Contains('function Write-HelperResult') -and $src.Contains('参数 -SetLock 包含非法字符') -and $src.Contains('参数 -ImportWallpaper 包含非法字符')) ''
+Add-Item '静态' '底部增加使用帮助/导入壁纸库入口并含 Get-HelpText' ($src.Contains("`$lblHelp.Text = '使用帮助'") -and $src.Contains("`$lblImport.Text = '导入壁纸库'") -and $src.Contains('function Get-HelpText') -and $src.Contains('Ctrl+F')) ''
+Add-Item '静态' '提供 -Doctor 环境诊断并输出版本/壁纸库状态' ($src.Contains('if ($Doctor)') -and $src.Contains('壁纸库状态：') -and $src.Contains("`$script:AppVersion = '3.2.0'")) ''
+$cmdPath = Join-Path $Root 'Start-Gallery.cmd'
+$cmdSrc = ''
+if (Test-Path -LiteralPath $cmdPath) { $cmdSrc = [System.IO.File]::ReadAllText($cmdPath) }
+Add-Item '静态' '提供 ASCII 双击启动脚本 Start-Gallery.cmd' ((Test-Path -LiteralPath $cmdPath) -and $cmdSrc.Contains('*_v2.ps1') -and $cmdSrc.Contains('powershell.exe') -and $cmdSrc.Contains('-STA') -and (-not ($cmdSrc -match '[^\x00-\x7F]'))) ''
+Add-Item '静态' '测试模式/快照/CLI 不读写真实用户设置' ($src.Contains('$script:SettingsAllowed =') -and $src.Contains('TXW_TEST_OUT') -and $src.Contains('if (-not $script:SettingsAllowed) { return }')) ''
 
 # ============ 2. -List 命令行 ============
 try {
@@ -114,6 +127,65 @@ try {
     Add-Item '命令行' '非法 -SnapFilter 参数被拒绝且不启动 GUI' ($badCode -ne 0 -and $badText -match '-SnapFilter') ("exit=$badCode")
 }
 catch { Add-Item '命令行' '非法 -SnapFilter 参数被拒绝且不启动 GUI' $false $_.Exception.Message }
+
+# v3.2.0 命令行：-Doctor 诊断
+try {
+    $docOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $Main -Doctor
+    $docCode = $LASTEXITCODE
+    $docText = @($docOut) -join "`n"
+    Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' ($docCode -eq 0 -and $docText -match '田曦薇 · 风格馆 v3\.2\.0' -and $docText -match '壁纸库状态' -and $docText -match '设置文件') ("exit=$docCode")
+}
+catch { Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' $false $_.Exception.Message }
+
+# v3.2.0 命令行：-ImportWallpaper 指向本地壁纸库文件夹，在隔离的 LocalAppData 中写入 settings.json
+$impBase = Join-Path $env:TEMP ('txw_test_cli_import_' + $PID)
+try {
+    $impLib = Join-Path $impBase 'lib\00_总览'
+    [void](New-Item -ItemType Directory -Path $impLib -Force)
+    [System.IO.File]::WriteAllText((Join-Path $impLib '壁纸库清单.json'), '[]', (New-Object System.Text.UTF8Encoding($false)))
+    $impAppData = Join-Path $impBase 'appdata'
+    $psiImp = New-Object System.Diagnostics.ProcessStartInfo
+    $psiImp.FileName = 'powershell.exe'
+    $psiImp.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + $Main + '" -ImportWallpaper "' + (Join-Path $impBase 'lib') + '"'
+    $psiImp.UseShellExecute = $false
+    $psiImp.RedirectStandardOutput = $true
+    $psiImp.RedirectStandardError = $true
+    $psiImp.EnvironmentVariables['LOCALAPPDATA'] = $impAppData
+    $procImp = [System.Diagnostics.Process]::Start($psiImp)
+    $impOutText = $procImp.StandardOutput.ReadToEnd()
+    $impErrText = $procImp.StandardError.ReadToEnd()
+    $procImp.WaitForExit()
+    $impCode = $procImp.ExitCode
+    $impSettings = Join-Path $impAppData 'TianXiweiStyleGallery\settings.json'
+    $impSaved = $false
+    if (Test-Path -LiteralPath $impSettings) {
+        $impObj = Get-Content -LiteralPath $impSettings -Raw -Encoding UTF8 | ConvertFrom-Json
+        $impSaved = ([string]$impObj.wallpaperLib -eq [System.IO.Path]::GetFullPath((Join-Path $impBase 'lib')))
+    }
+    Add-Item '命令行' '-ImportWallpaper 保存自定义壁纸库到隔离 settings.json' ($impCode -eq 0 -and $impSaved) ("exit=$impCode saved=$impSaved out=$($impOutText.Trim()) err=$($impErrText.Trim())")
+}
+catch { Add-Item '命令行' '-ImportWallpaper 保存自定义壁纸库到隔离 settings.json' $false $_.Exception.Message }
+finally {
+    try { if ((Test-Path -LiteralPath $impBase) -and ([System.IO.Path]::GetFileName($impBase) -like 'txw_test_cli_import_*')) { Remove-Item -LiteralPath $impBase -Recurse -Force } } catch { }
+}
+
+# v3.2.0 命令行：非法参数组合被拒绝且不启动 GUI / 不弹 UAC
+try {
+    $psiBad2 = New-Object System.Diagnostics.ProcessStartInfo
+    $psiBad2.FileName = 'powershell.exe'
+    $psiBad2.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + $Main + '" -RegistryOnly'
+    $psiBad2.UseShellExecute = $false
+    $psiBad2.RedirectStandardOutput = $true
+    $psiBad2.RedirectStandardError = $true
+    $procBad2 = [System.Diagnostics.Process]::Start($psiBad2)
+    $bad2Out = $procBad2.StandardOutput.ReadToEnd()
+    $bad2Err = $procBad2.StandardError.ReadToEnd()
+    $procBad2.WaitForExit()
+    $bad2Code = $procBad2.ExitCode
+    $bad2Text = $bad2Out + "`n" + $bad2Err
+    Add-Item '命令行' '非法参数 -RegistryOnly 未搭配 -Apply 被拒绝' ($bad2Code -ne 0 -and $bad2Text -match '-RegistryOnly') ("exit=$bad2Code")
+}
+catch { Add-Item '命令行' '非法参数 -RegistryOnly 未搭配 -Apply 被拒绝' $false $_.Exception.Message }
 
 # ============ 3. 运行时功能测试（注入钩子到临时副本） ============
 $anchor = '[void]$form.ShowDialog()'
@@ -180,6 +252,7 @@ $form.Add_Shown({
         __T '窗口标题 田曦薇 · 风格馆' ($form.Text -eq '田曦薇 · 风格馆') $form.Text
         __T '窗口客户区按 DPI 缩放为设计尺寸 1260×840' ($form.ClientSize.Width -eq (Get-DpiPx 1260) -and $form.ClientSize.Height -eq (Get-DpiPx 840)) "$($form.ClientSize.Width)x$($form.ClientSize.Height) scale=$($script:DpiScale)"
         __T '已声明 DPI 感知且缩放系数在 1.0~4.0 合法区间' ($script:DpiScale -ge 1.0 -and $script:DpiScale -le 4.0) "dpiScale=$($script:DpiScale)"
+        __T 'DPI 感知为 PerMonitorV2 或兼容回退且启动 DPI 合法' (($script:DpiApi -eq 'permonitorv2' -or $script:DpiApi -eq 'system') -and $script:StartupDpi -ge 96 -and $script:StartupDpiScale -ge 1.0) "api=$($script:DpiApi) dpi=$($script:StartupDpi) scale=$($script:StartupDpiScale)"
         __T '窗口未超出当前屏幕工作区' ($form.Width -le [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Width -and $form.Height -le [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height) "form=$($form.Width)x$($form.Height)"
         __T '模式分段按钮文案为 图标 / 壁纸' ($btnModeIcons.Text -eq '图标' -and $btnModeWall.Text -eq '壁纸') "$($btnModeIcons.Text)/$($btnModeWall.Text)"
         __T '搜索占位文案为 搜索图标 / 壁纸…' ($script:PhText -eq '搜索图标 / 壁纸…') $script:PhText
@@ -187,6 +260,10 @@ $form.Add_Shown({
         __T '右上角三按钮逻辑尺寸一致 64×32' ($btnRandom.Width -eq (Get-DpiPx 64) -and $btnRandom.Height -eq (Get-DpiPx 32) -and $btnWallDir.Size -eq $btnRandom.Size -and $btnPacks.Size -eq $btnRandom.Size) "$($btnRandom.Size) $($btnWallDir.Size) $($btnPacks.Size)"
         __T '右上角三按钮逻辑间距 8px 等距' ((($btnWallDir.Left - $btnRandom.Right) -eq (Get-DpiPx 8)) -and (($btnPacks.Left - $btnWallDir.Right) -eq (Get-DpiPx 8))) "$($btnWallDir.Left)-$($btnRandom.Right) / $($btnPacks.Left)-$($btnWallDir.Right)"
         __T '底部素材声明入口可点击且与计数不重叠' ($lblNotice.Visible -and $lblNotice.Text -eq '素材声明' -and $lblCount.Left -ge $lblNotice.Right) "notice=$($lblNotice.Left)..$($lblNotice.Right) count=$($lblCount.Left)..$($lblCount.Right)"
+        __T '底栏 使用帮助 / 导入壁纸库 / 素材声明 / 计数 依次排列且不重叠' ($lblHelp.Visible -and $lblHelp.Text -eq '使用帮助' -and $lblImport.Visible -and $lblImport.Text -eq '导入壁纸库' -and $lblNotice.Text -eq '素材声明' -and $status.Right -le $lblHelp.Left -and $lblHelp.Right -le $lblImport.Left -and $lblImport.Right -le $lblNotice.Left -and $lblNotice.Right -le $lblCount.Left) "status..$($status.Right) help=$($lblHelp.Left)..$($lblHelp.Right) import=$($lblImport.Left)..$($lblImport.Right) notice=$($lblNotice.Left)..$($lblNotice.Right) count=$($lblCount.Left)"
+        $helpText = Get-HelpText
+        __T '使用帮助包含快捷键、壁纸库导入与下载说明' ($helpText -match 'Ctrl\+F' -and $helpText -match '导入壁纸库' -and $helpText -match 'releases/latest' -and $helpText -match '普通权限') ''
+        __T '测试模式禁用真实用户设置读写' (-not $script:SettingsAllowed) "allowed=$($script:SettingsAllowed)"
         $stack = New-Object System.Collections.Stack
         $stack.Push($form)
         $dupCnt = 0
@@ -225,6 +302,14 @@ $form.Add_Shown({
         $shot1 = __Shot (Join-Path $env:TXW_TEST_SHOT '空状态_图标.png')
         $txtSearch.Text = ''; Update-Filter
         __T '图标清空搜索 → 恢复 71 套且空状态隐藏' ($lblCount.Text -eq '显示 71 / 71 套' -and -not $emptyPanel.Visible) "$($lblCount.Text) emptyVis=$($emptyPanel.Visible)"
+        Show-EmptyState '未找到壁纸库' '可直接导入下载的分享包 ZIP，或选择已解压的壁纸库文件夹' -LibraryActions
+        $expectRoundKey = ('{0}x{1}r{2}' -f $emptyPanel.Width, $emptyPanel.Height, (Get-DpiPx 20))
+        $libGuideOk = $btnEmptyImportZip.Visible -and $btnEmptyPickFolder.Visible -and ($emptyPanel.Height -eq (Get-DpiPx 160)) -and ([string]$emptyPanel.RoundKey -eq $expectRoundKey)
+        $libGuideDetail = "zipBtn=$($btnEmptyImportZip.Visible) folderBtn=$($btnEmptyPickFolder.Visible) h=$($emptyPanel.Height) round=$($emptyPanel.RoundKey)"
+        Show-EmptyState '没有找到匹配的图标' '换个关键词试试，或点搜索框右侧的 × 清空搜索'
+        $libGuideRestore = (-not $btnEmptyImportZip.Visible) -and (-not $btnEmptyPickFolder.Visible) -and ($emptyPanel.Height -eq (Get-DpiPx 112))
+        Update-Filter
+        __T '壁纸库缺失空状态提供导入 ZIP / 选择文件夹按钮且普通空状态不显示' ($libGuideOk -and $libGuideRestore -and (-not $emptyPanel.Visible)) $libGuideDetail
         # Esc：搜索框有内容时先清空搜索，不关闭窗口
         $escOk = $false; $escDetail = ''
         try {
@@ -381,6 +466,82 @@ $form.Add_Shown({
         __T 'Save-LockWallState 自动建目录并写入状态（新路径）' $stateOk $stateDetail
         $missingExplorer = Join-Path $env:TEMP ('txw_missing_dir_' + $PID)
         __T 'Open-InExplorer 对不存在目录安全返回 false' (-not (Open-InExplorer $missingExplorer)) $missingExplorer
+
+        # ---- 3.7b v3.2.0：设置读写 / 壁纸库导入核心 / Zip Slip 防护 ----
+        $setTmp = Join-Path $env:TEMP ('txw_test_settings_' + $PID + '.json')
+        $setOk = $false; $setDetail = ''
+        try {
+            $c0 = New-DefaultSettings
+            $c0.mode = 'wall'; $c0.iconFilter = '05'; $c0.wallFilter = 'P'; $c0.wallpaperLib = 'C:\Test\Library'; $c0.lastWallSet = 'D001'
+            $c0.window = [pscustomobject]@{ x = 20; y = 30; w = 1300; h = 880; maximized = $true }
+            Write-SettingsFile $setTmp $c0
+            $c1 = Read-SettingsFile $setTmp
+            $setOk = ($c1.mode -eq 'wall' -and $c1.iconFilter -eq '05' -and $c1.wallFilter -eq 'P' -and $c1.wallpaperLib -eq 'C:\Test\Library' -and $c1.lastWallSet -eq 'D001' -and $c1.window.w -eq 1300 -and [bool]$c1.window.maximized)
+            $setDetail = "mode=$($c1.mode) filter=$($c1.iconFilter) lib=$($c1.wallpaperLib) win=$($c1.window.w)"
+        }
+        catch { $setDetail = $_.Exception.Message }
+        finally {
+            try { if ((Test-Path -LiteralPath $setTmp) -and ([System.IO.Path]::GetFileName($setTmp) -like 'txw_test_settings_*.json')) { Remove-Item -LiteralPath $setTmp -Force } } catch { }
+        }
+        __T '设置 settings.json 读写往返（模式/筛选/壁纸库/壁纸套/窗口）' $setOk $setDetail
+
+        $impTmpDir = Join-Path $env:TEMP ('txw_test_import_' + $PID)
+        $archiveOk = $false; $archiveDetail = ''
+        $replaceOk = $false; $replaceDetail = ''
+        try {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $srcBase = Join-Path $impTmpDir 'src'
+            $srcLibDir = Join-Path $srcBase '田曦薇壁纸库'
+            $srcMeta = Join-Path $srcLibDir '00_总览'
+            [void](New-Item -ItemType Directory -Path $srcMeta -Force)
+            [System.IO.File]::WriteAllText((Join-Path $srcMeta '壁纸库清单.json'), '[]', (New-Object System.Text.UTF8Encoding($false)))
+            [System.IO.File]::WriteAllText((Join-Path $srcLibDir 'hello.txt'), 'ok', (New-Object System.Text.UTF8Encoding($false)))
+            $zipFile = Join-Path $impTmpDir 'pack.zip'
+            [System.IO.Compression.ZipFile]::CreateFromDirectory($srcBase, $zipFile)
+            $tgt = [System.IO.Path]::GetFullPath((Join-Path $impTmpDir 'out\田曦薇壁纸库'))
+            $root = Expand-WallpaperArchive $zipFile $tgt $null
+            $manifestFile = Join-Path $root '00_总览\壁纸库清单.json'
+            $root2 = Get-WallpaperManifestRoot (Join-Path $tgt '00_总览\壁纸库清单.json')
+            $archiveOk = ($root -eq $tgt -and (Test-Path -LiteralPath $manifestFile) -and (Test-Path -LiteralPath (Join-Path $root 'hello.txt')) -and $root2 -eq $tgt)
+            $badZip = Join-Path $impTmpDir 'bad.zip'
+            $za = [System.IO.Compression.ZipFile]::Open($badZip, [System.IO.Compression.ZipArchiveMode]::Create)
+            $entry = $za.CreateEntry('../evil.txt')
+            $sw = New-Object System.IO.StreamWriter($entry.Open())
+            $sw.Write('x'); $sw.Dispose(); $za.Dispose()
+            $blocked = $false
+            try { [void](Expand-WallpaperArchive $badZip (Join-Path $impTmpDir 'out2\lib') $null) } catch { $blocked = $true }
+            $archiveOk = $archiveOk -and $blocked
+            $archiveDetail = "root=$root manifestRoot=$root2 blocked=$blocked"
+            # v3.2.0 绝对路径/盘符条目同样必须被拒绝，且不得影响已有壁纸库
+            $badAbsZip = Join-Path $impTmpDir 'bad_abs.zip'
+            $za2 = [System.IO.Compression.ZipFile]::Open($badAbsZip, [System.IO.Compression.ZipArchiveMode]::Create)
+            $entry2 = $za2.CreateEntry('C:/evil_abs.txt')
+            $sw2 = New-Object System.IO.StreamWriter($entry2.Open())
+            $sw2.Write('x'); $sw2.Dispose(); $za2.Dispose()
+            $absBlocked = $false
+            try { [void](Expand-WallpaperArchive $badAbsZip $tgt $null) } catch { $absBlocked = $true }
+            $archiveDetail += " absBlocked=$absBlocked"
+            __T '壁纸库 ZIP 绝对路径/盘符条目被拦截且旧库不受影响' ($absBlocked -and (Test-Path -LiteralPath (Join-Path $tgt 'hello.txt'))) "absBlocked=$absBlocked"
+            # v3.2.0 事务式替换：对已存在的目标再次导入应替换内容、清理备份目录且不留旧文件
+            $srcBase2 = Join-Path $impTmpDir 'src2'
+            $srcLibDir2 = Join-Path $srcBase2 '田曦薇壁纸库'
+            $srcMeta2 = Join-Path $srcLibDir2 '00_总览'
+            [void](New-Item -ItemType Directory -Path $srcMeta2 -Force)
+            [System.IO.File]::WriteAllText((Join-Path $srcMeta2 '壁纸库清单.json'), '[]', (New-Object System.Text.UTF8Encoding($false)))
+            [System.IO.File]::WriteAllText((Join-Path $srcLibDir2 'hello2.txt'), 'ok2', (New-Object System.Text.UTF8Encoding($false)))
+            $zipFile2 = Join-Path $impTmpDir 'pack2.zip'
+            [System.IO.Compression.ZipFile]::CreateFromDirectory($srcBase2, $zipFile2)
+            $rootR = Expand-WallpaperArchive $zipFile2 $tgt $null
+            $bakDirs = @(Get-ChildItem -LiteralPath (Split-Path $tgt -Parent) -Directory -Filter ((Split-Path $tgt -Leaf) + '.bak_*') -ErrorAction SilentlyContinue)
+            $replaceOk = ($rootR -eq $tgt -and (Test-Path -LiteralPath (Join-Path $tgt 'hello2.txt')) -and (-not (Test-Path -LiteralPath (Join-Path $tgt 'hello.txt'))) -and ($bakDirs.Count -eq 0))
+            $replaceDetail = "root=$rootR oldGone=$(-not (Test-Path -LiteralPath (Join-Path $tgt 'hello.txt'))) newOk=$(Test-Path -LiteralPath (Join-Path $tgt 'hello2.txt')) bak=$($bakDirs.Count)"
+        }
+        catch { $archiveDetail = $_.Exception.Message; if (-not $replaceDetail) { $replaceDetail = $_.Exception.Message } }
+        finally {
+            try { if ((Test-Path -LiteralPath $impTmpDir) -and ([System.IO.Path]::GetFileName($impTmpDir) -like 'txw_test_import_*')) { Remove-Item -LiteralPath $impTmpDir -Recurse -Force } } catch { }
+        }
+        __T '壁纸库分享包 ZIP 解压/清单定位/Zip Slip 拦截' $archiveOk $archiveDetail
+        __T '壁纸库 ZIP 重复导入：旧库备份、新库就位并清理备份' $replaceOk $replaceDetail
 
         # 预览缓存 LRU 上限：额外加载 17 张不同图片后仍 ≤ 16
         $cands = New-Object System.Collections.ArrayList

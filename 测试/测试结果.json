@@ -1,8 +1,8 @@
 {
     "Title":  "田曦薇 · 风格馆 自动化回归测试结果",
-    "RunAt":  "2026-12-21 01:19:39",
-    "Total":  94,
-    "Passed":  94,
+    "RunAt":  "2026-12-21 08:35:33",
+    "Total":  114,
+    "Passed":  114,
     "Failed":  0,
     "AllPassed":  true,
     "Groups":  [
@@ -10,7 +10,7 @@
                        "Group":  "静态",
                        "Name":  "UTF-8 BOM 编码",
                        "Pass":  true,
-                       "Detail":  "92024 bytes"
+                       "Detail":  "128958 bytes"
                    },
                    {
                        "Group":  "静态",
@@ -34,7 +34,7 @@
                        "Group":  "静态",
                        "Name":  "Get-UIFont 调用点 ≥ 25 处",
                        "Pass":  true,
-                       "Detail":  "count=31"
+                       "Detail":  "count=33"
                    },
                    {
                        "Group":  "静态",
@@ -116,7 +116,7 @@
                    },
                    {
                        "Group":  "静态",
-                       "Name":  "CLI 提权透传 SnapFilter/WallpaperDir，-Snapshot 不提权",
+                       "Name":  "普通权限 UI + 按需提权辅助进程（-RegistryOnly / -SetLock）",
                        "Pass":  true,
                        "Detail":  ""
                    },
@@ -128,7 +128,7 @@
                    },
                    {
                        "Group":  "静态",
-                       "Name":  "壁纸库缺失时给出空状态、计数文案与按钮禁用",
+                       "Name":  "壁纸库缺失时给出空状态、引导导入按钮与计数文案",
                        "Pass":  true,
                        "Detail":  ""
                    },
@@ -163,6 +163,54 @@
                        "Detail":  ""
                    },
                    {
+                       "Group":  "静态",
+                       "Name":  "PerMonitorV2 感知 + 跨显示器 DPI 自动重建（含防循环）",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "设置持久化 settings.json 并恢复窗口/模式/筛选/自定义壁纸库",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "应用内壁纸库导入支持 ZIP/文件夹/清单 JSON 且防 Zip Slip",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "提权辅助进程通过 helper_result.json 回传结果并校验引号/换行",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "底部增加使用帮助/导入壁纸库入口并含 Get-HelpText",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "提供 -Doctor 环境诊断并输出版本/壁纸库状态",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "提供 ASCII 双击启动脚本 Start-Gallery.cmd",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "静态",
+                       "Name":  "测试模式/快照/CLI 不读写真实用户设置",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
                        "Group":  "命令行",
                        "Name":  "-List 正常列出 70 套风格",
                        "Pass":  true,
@@ -172,11 +220,29 @@
                        "Group":  "命令行",
                        "Name":  "缺失壁纸库 + -WallpaperDir 覆盖时 -Snapshot 正常输出",
                        "Pass":  true,
-                       "Detail":  "exit=0 size=56304"
+                       "Detail":  "exit=0 size=57444"
                    },
                    {
                        "Group":  "命令行",
                        "Name":  "非法 -SnapFilter 参数被拒绝且不启动 GUI",
+                       "Pass":  true,
+                       "Detail":  "exit=1"
+                   },
+                   {
+                       "Group":  "命令行",
+                       "Name":  "-Doctor 输出环境诊断并以 0 退出",
+                       "Pass":  true,
+                       "Detail":  "exit=0"
+                   },
+                   {
+                       "Group":  "命令行",
+                       "Name":  "-ImportWallpaper 保存自定义壁纸库到隔离 settings.json",
+                       "Pass":  true,
+                       "Detail":  "exit=0 saved=True out=已导入壁纸库：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_cli_import_7912\\lib err="
+                   },
+                   {
+                       "Group":  "命令行",
+                       "Name":  "非法参数 -RegistryOnly 未搭配 -Apply 被拒绝",
                        "Pass":  true,
                        "Detail":  "exit=1"
                    },
@@ -196,7 +262,7 @@
                        "Group":  "运行时",
                        "Name":  "空闲分片预热在 6s 内建完 135 张壁纸卡片",
                        "Pass":  true,
-                       "Detail":  "built=True cards=135 ms=1570"
+                       "Detail":  "built=True cards=135 ms=1632"
                    },
                    {
                        "Group":  "运行时",
@@ -221,6 +287,12 @@
                        "Name":  "已声明 DPI 感知且缩放系数在 1.0~4.0 合法区间",
                        "Pass":  true,
                        "Detail":  "dpiScale=1.5"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "DPI 感知为 PerMonitorV2 或兼容回退且启动 DPI 合法",
+                       "Pass":  true,
+                       "Detail":  "api=permonitorv2 dpi=144 scale=1.5"
                    },
                    {
                        "Group":  "运行时",
@@ -262,7 +334,25 @@
                        "Group":  "运行时",
                        "Name":  "底部素材声明入口可点击且与计数不重叠",
                        "Pass":  true,
-                       "Detail":  "notice=1425..1501 count=1530..1860"
+                       "Detail":  "notice=1392..1488 count=1530..1860"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "底栏 使用帮助 / 导入壁纸库 / 素材声明 / 计数 依次排列且不重叠",
+                       "Pass":  true,
+                       "Detail":  "status..1140 help=1158..1242 import=1254..1380 notice=1392..1488 count=1530"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "使用帮助包含快捷键、壁纸库导入与下载说明",
+                       "Pass":  true,
+                       "Detail":  ""
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "测试模式禁用真实用户设置读写",
+                       "Pass":  true,
+                       "Detail":  "allowed=False"
                    },
                    {
                        "Group":  "运行时",
@@ -341,6 +431,12 @@
                        "Name":  "图标清空搜索 → 恢复 71 套且空状态隐藏",
                        "Pass":  true,
                        "Detail":  "显示 71 / 71 套 emptyVis=False"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸库缺失空状态提供导入 ZIP / 选择文件夹按钮且普通空状态不显示",
+                       "Pass":  true,
+                       "Detail":  "zipBtn=True folderBtn=True h=240 round=660x240r30"
                    },
                    {
                        "Group":  "运行时",
@@ -514,19 +610,43 @@
                        "Group":  "运行时",
                        "Name":  "Write-AppLog 写入带时间戳/级别日志并折叠换行",
                        "Pass":  true,
-                       "Detail":  "[2026-12-21 01:19:37] [INFO] 运行时日志测试 / [2026-12-21 01:19:37] [ERROR] 多行 | 消息 /"
+                       "Detail":  "[2026-12-21 08:35:32] [INFO] 运行时日志测试 / [2026-12-21 08:35:32] [ERROR] 多行 | 消息 /"
                    },
                    {
                        "Group":  "运行时",
                        "Name":  "Save-LockWallState 自动建目录并写入状态（新路径）",
                        "Pass":  true,
-                       "Detail":  "exists=True lock=C:\\Test\\D001\\01.jpg updated=2026-12-21 01:19:37"
+                       "Detail":  "exists=True lock=C:\\Test\\D001\\01.jpg updated=2026-12-21 08:35:32"
                    },
                    {
                        "Group":  "运行时",
                        "Name":  "Open-InExplorer 对不存在目录安全返回 false",
                        "Pass":  true,
-                       "Detail":  "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\txw_missing_dir_45076"
+                       "Detail":  "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\txw_missing_dir_14052"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "设置 settings.json 读写往返（模式/筛选/壁纸库/壁纸套/窗口）",
+                       "Pass":  true,
+                       "Detail":  "mode=wall filter=05 lib=C:\\Test\\Library win=1300"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸库 ZIP 绝对路径/盘符条目被拦截且旧库不受影响",
+                       "Pass":  true,
+                       "Detail":  "absBlocked=True"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸库分享包 ZIP 解压/清单定位/Zip Slip 拦截",
+                       "Pass":  true,
+                       "Detail":  "root=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_import_14052\\out\\田曦薇壁纸库 manifestRoot=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_import_14052\\out\\田曦薇壁纸库 blocked=True absBlocked=True"
+                   },
+                   {
+                       "Group":  "运行时",
+                       "Name":  "壁纸库 ZIP 重复导入：旧库备份、新库就位并清理备份",
+                       "Pass":  true,
+                       "Detail":  "root=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_import_14052\\out\\田曦薇壁纸库 oldGone=True newOk=True bak=0"
                    },
                    {
                        "Group":  "运行时",
