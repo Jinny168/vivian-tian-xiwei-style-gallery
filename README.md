@@ -6,7 +6,7 @@
   <p>
     <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=flat-square&logo=windows11&logoColor=white" alt="Platform: Windows 10 | 11" />
     <img src="https://img.shields.io/badge/PowerShell-5.1-5391FE?style=flat-square&logo=powershell&logoColor=white" alt="PowerShell 5.1" />
-    <img src="https://img.shields.io/badge/Tests-123%20assertions-brightgreen?style=flat-square" alt="Tests: 123 assertions" />
+    <img src="https://img.shields.io/badge/Tests-126%20assertions-brightgreen?style=flat-square" alt="Tests: 126 assertions" />
     <a href="../../releases/tag/v3.3.2"><img src="https://img.shields.io/badge/Release-v3.3.2-blue?style=flat-square" alt="Release: v3.3.2" /></a>
   </p>
   <p>
@@ -285,7 +285,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\测试\回归测
 | 命令行 | 10 | `-List` 输出 77 套风格、缺失壁纸库 `-Snapshot`、非法 `-SnapFilter`、`-Doctor`（含壁纸库来源与主题文件体检）、程序目录内置壁纸库 `-Doctor` 自动识别、隔离 LocalAppData 下 `-ImportWallpaper` 写设置、`-RepairTheme` 清理 `.A`/`.W` 段与乱码值并备份 / 幂等 / 与 `-Doctor` 组合被拒绝、`-RegistryOnly` 未搭配 `-Apply` 被拒绝 |
 | 运行时 | 75 | 懒加载与预热、PerMonitorV2/DPI 缩放与窗口适配、底栏四入口不重叠、使用帮助、测试模式禁用设置、内置壁纸库优先于外部已知文件夹解析、筛选/搜索计数、空状态圆角与壁纸库导入按钮、预览缩放与 LRU、锁屏短名、字体/圆角缓存、settings 往返、ZIP 导入 / Zip Slip 拦截 / 绝对路径与盘符条目拦截 / 重复导入备份清理、模式往返、`Write-AppLog`、`Save-LockWallState`、Esc 清空搜索等（条件分支按环境执行） |
 
-- 最近结果：**Windows 5.1 + WinForms 实机回归 123 / 123 全部通过**（2026-12-21 22:51，Windows 11，单显示器 3840×2160 @150%，`DpiApi=permonitorv2`、启动 144 DPI；静态 38 + 命令行 10 + 运行时 75），详见 [测试/测试结果.json](测试/测试结果.json)。新增主题文件体检/修复函数、自动触发点、`-Doctor` 主题文件行与 `-RepairTheme` 清理/幂等/互斥断言。
+- 最近结果：**Windows 5.1 + WinForms 实机回归 126 / 126 全部通过**（2026-12-22 00:5x，Windows 11，单显示器 3840×2160 @150%，`DpiApi=permonitorv2`、启动 144 DPI；静态 41 + 命令行 10 + 运行时 75），详见 [测试/测试结果.json](测试/测试结果.json)。新增 7 套图标风格计数断言与 3 条启动修复静态断言（LIB/INCLUDE 隔离、`-IgnoreWarnings`、启动器日志重定向）。
 - 额外构建验证：完整发行包解压到隔离目录后 `-Doctor` 直接识别内置壁纸库（135 套 / 1349 张，来源「程序内置（完整版）」），无需导入；`Start-Gallery.cmd` 隔离 `LOCALAPPDATA` 启动正常；跨显示器混合 DPI 的物理双屏拖动因当前环境为单显示器未能实机复现，仍建议双屏用户实测。
 - 构建/测试备注：`测试\回归测试.ps1` 在 Windows PowerShell 5.1 下发现 `$env:TEMP` 为 8.3 短路径（`ADMINI~1`），已用 `[IO.Path]::GetFullPath()` 归一化 ZIP 导入与内置壁纸库测试路径；`测试/截图/` 与 `预览图/` 已按 v3.3.0 实机画面重新生成。
 - 测试在 `_txw_test_run_*.ps1` 临时副本中注入断言钩子并自动清理；除 `-List` / `-Snapshot` / `-Doctor` 及隔离目录的导入/设置单测外，不调用任何修改系统壁纸、锁屏、图标或注册表的操作。
@@ -301,7 +301,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\测试\回归测
 ### v3.3.2 摘要
 
 - **图标风格扩充 70 → 77 套**：新增 7 套田曦薇图标风格，全部经联系表目检（本人、无水印、无多人照）：`T068_复古_港风豹纹`、`T069_甜酷_红裙夜拍`、`T070_日常_甜妹写真`、`T071_清新_花束白裙`、`T072_甜酷_粉发芭比`、`T073_元气_校服少女`、`T074_日常_灰调私服`。每套 9 枚同系列不同照片 + 角标，含 16–256 共 9 种尺寸 ICO 与 444×444 预览图。
-- **验证**：Windows 5.1 实机回归 **123 / 123 全部通过**（静态 38 + 命令行 10 + 运行时 75）；`-List` 输出 77 套、图标模式界面预览确认 78 张卡片正常显示。
+- **验证**：Windows 5.1 实机回归 **126 / 126 全部通过**（静态 41 + 命令行 10 + 运行时 75）；`-List` 输出 77 套、图标模式界面预览确认 78 张卡片正常显示；模拟失效 SDK 路径环境变量下 `-Doctor` / `-List` 均正常。
+- **启动失败修复**：隔离全局 `LIB`/`INCLUDE` 编译环境 + `Add-Type -IgnoreWarnings` + 启动器日志重定向，修复失效 SDK 路径导致的双击静默崩溃；详见 [启动失败诊断报告.md](启动失败诊断报告.md)。
 
 ### v3.3.1 摘要
 

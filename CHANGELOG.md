@@ -25,9 +25,16 @@
 
 - 回归测试计数断言由 70 套 / 71 张（含默认）更新为 77 套 / 78 张；`-List` 输出 77 套。README 图标风格计数同步为 77 套。
 
+### Fixed
+
+- **启动即静默失败（P0）**：修复全局 `LIB` / `INCLUDE` 环境变量残留已卸载 Windows SDK 路径（如 `10.0.19041.0`）时，`Add-Type` 内部 csc 把「搜索路径无效」作为警告抛出、在 `$ErrorActionPreference='Stop'` 下升级为致命错误，导致双击启动器无界面/无报错/无日志的问题。
+  - 脚本入口清空当前进程的 `$env:LIB` / `$env:INCLUDE`（不改系统配置）；`Add-Type -TypeDefinition` 改为 `Add-Type -IgnoreWarnings -TypeDefinition`，形成双保险。
+  - `Start-Gallery.cmd` 增加日志重定向到 `%LOCALAPPDATA%\TianXiweiStyleGallery\launcher.log`，启动失败时给出可读提示并暂停，不再静默。
+  - 详见 `启动失败诊断报告.md`；在模拟无效 SDK 路径环境下 `-Doctor` / `-List` 均正常输出，验证通过。
+
 ### Tests
 
-- Windows PowerShell 5.1 + WinForms 实机回归 **123 / 123 全部通过**（2026-12-22，静态 38 + 命令行 10 + 运行时 75）；`-List` 实机输出 77 套、图标模式界面预览重生成确认 78 张卡片正常显示。
+- Windows PowerShell 5.1 + WinForms 实机回归 **126 / 126 全部通过**（2026-12-22，静态 41 + 命令行 10 + 运行时 75；新增 3 条启动修复静态断言）；`-List` 实机输出 77 套、图标模式界面预览重生成确认 78 张卡片正常显示；模拟失效 SDK 路径环境变量下 `-Doctor` / `-List` 均正常。
 
 ## [3.3.1] - 2026-12-21
 

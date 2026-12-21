@@ -14,7 +14,14 @@
 )
 
 $ErrorActionPreference = 'Stop'
-$script:AppVersion = '3.3.1'
+$script:AppVersion = '3.3.2'
+
+# v3.3.2：隔离 C# 编译环境。全局 LIB/INCLUDE 若残留已卸载 SDK 路径（如 10.0.19041.0），
+# Add-Type 内部 csc 会把"搜索路径无效"作为警告抛出；在 $ErrorActionPreference='Stop' 下
+# 该警告升级为致命错误，导致启动即静默崩溃。仅清空当前进程，不改系统配置。
+$env:LIB = ''
+$env:INCLUDE = ''
+
 $Root = $PSScriptRoot
 $PacksRoot = Join-Path $Root 'packs'
 $ThemesFile = Join-Path $Root 'themes_v2.json'
@@ -804,7 +811,7 @@ if (-not $env:TXW_TEST_OUT) {
 #  GUI v3.0 — 奶油白 × 玫瑰粉 清爽画廊风
 # =====================================================================
 if (-not ('TxwNative' -as [type])) {
-    Add-Type -TypeDefinition @'
+    Add-Type -IgnoreWarnings -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class TxwNative {

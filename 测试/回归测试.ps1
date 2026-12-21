@@ -75,7 +75,7 @@ Add-Item '静态' '设置持久化 settings.json 并恢复窗口/模式/筛选/�
 Add-Item '静态' '应用内壁纸库导入支持 ZIP/文件夹/清单 JSON 且防 Zip Slip' ($src.Contains('function Expand-WallpaperArchive') -and $src.Contains('function Import-WallpaperInput') -and $src.Contains('function Get-WallpaperManifestRoot') -and $src.Contains('压缩包包含非法路径') -and $src.Contains('function Invoke-ImportZipDialog') -and $src.Contains('function Invoke-ImportFolderDialog') -and $src.Contains('-ImportWallpaper')) ''
 Add-Item '静态' '提权辅助进程通过 helper_result.json 回传结果并校验引号/换行' ($src.Contains('helper_result.json') -and $src.Contains('function Write-HelperResult') -and $src.Contains('参数 -SetLock 包含非法字符') -and $src.Contains('参数 -ImportWallpaper 包含非法字符')) ''
 Add-Item '静态' '底部增加使用帮助/导入壁纸库入口并含 Get-HelpText' ($src.Contains("`$lblHelp.Text = '使用帮助'") -and $src.Contains("`$lblImport.Text = '导入壁纸库'") -and $src.Contains('function Get-HelpText') -and $src.Contains('Ctrl+F')) ''
-Add-Item '静态' '提供 -Doctor 环境诊断并输出版本/壁纸库状态/来源' ($src.Contains('if ($Doctor)') -and $src.Contains('壁纸库状态：') -and $src.Contains('壁纸库来源：') -and $src.Contains("`$script:AppVersion = '3.3.1'")) ''
+Add-Item '静态' '提供 -Doctor 环境诊断并输出版本/壁纸库状态/来源' ($src.Contains('if ($Doctor)') -and $src.Contains('壁纸库状态：') -and $src.Contains('壁纸库来源：') -and $src.Contains("`$script:AppVersion = '3.3.2'")) ''
 Add-Item '静态' '完整发行包内置壁纸库解析与来源标记（程序目录\田曦薇壁纸库）' ($src.Contains('function Get-BundledWallpaperLibDir') -and $src.Contains('function Test-WallpaperLibIsBundled') -and $src.Contains('$bundled = Get-BundledWallpaperLibDir') -and $src.Contains('if (Test-WallpaperLibRoot $bundled) { return $bundled }') -and $src.Contains('程序内置（完整版）')) ''
 # v3.3.1：主题文件体检与修复（被美化软件写成非标准 .A/.W 段时备份并修复）
 Add-Item '静态' '含 Custom.theme 非标准 .A/.W 段检测/备份/修复函数与 -RepairTheme 参数' ($src.Contains('function Test-CustomThemeHealth') -and $src.Contains('function Repair-CustomThemeFile') -and $src.Contains('function Get-SanitizedThemeText') -and $src.Contains('[switch]$RepairTheme') -and $src.Contains('(?:A|W)')) ''
@@ -85,6 +85,10 @@ $cmdPath = Join-Path $Root 'Start-Gallery.cmd'
 $cmdSrc = ''
 if (Test-Path -LiteralPath $cmdPath) { $cmdSrc = [System.IO.File]::ReadAllText($cmdPath) }
 Add-Item '静态' '提供 ASCII 双击启动脚本 Start-Gallery.cmd' ((Test-Path -LiteralPath $cmdPath) -and $cmdSrc.Contains('*_v2.ps1') -and $cmdSrc.Contains('powershell.exe') -and $cmdSrc.Contains('-STA') -and (-not ($cmdSrc -match '[^\x00-\x7F]'))) ''
+# v3.3.2：启动失败修复（全局 LIB/INCLUDE 残留无效 SDK 路径导致 Add-Type 编译致命中断）
+Add-Item '静态' '入口清空 LIB/INCLUDE 隔离 C# 编译环境' ($src.Contains('$env:LIB = ''') -and $src.Contains('$env:INCLUDE = ''')) ''
+Add-Item '静态' 'Add-Type 使用 -IgnoreWarnings 抵御无效搜索路径告警' ($src.Contains('Add-Type -IgnoreWarnings -TypeDefinition')) ''
+Add-Item '静态' '启动器重定向日志到 launcher.log 并在失败时提示' ($cmdSrc.Contains('launcher.log') -and $cmdSrc.Contains('2>&1') -and $cmdSrc.Contains('errorlevel 1') -and $cmdSrc.Contains('pause')) ''
 Add-Item '静态' '测试模式/快照/CLI 不读写真实用户设置' ($src.Contains('$script:SettingsAllowed =') -and $src.Contains('TXW_TEST_OUT') -and $src.Contains('if (-not $script:SettingsAllowed) { return }')) ''
 
 # ============ 2. -List 命令行 ============
@@ -138,7 +142,7 @@ try {
     $docOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $Main -Doctor
     $docCode = $LASTEXITCODE
     $docText = @($docOut) -join "`n"
-    Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' ($docCode -eq 0 -and $docText -match '田曦薇 · 风格馆 v3\.3\.1' -and $docText -match '壁纸库状态' -and $docText -match '壁纸库来源' -and $docText -match '主题文件：' -and $docText -match '设置文件') ("exit=$docCode")
+    Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' ($docCode -eq 0 -and $docText -match '田曦薇 · 风格馆 v3\.3\.2' -and $docText -match '壁纸库状态' -and $docText -match '壁纸库来源' -and $docText -match '主题文件：' -and $docText -match '设置文件') ("exit=$docCode")
 }
 catch { Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' $false $_.Exception.Message }
 
