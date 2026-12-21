@@ -1,6 +1,6 @@
 {
     "Title":  "田曦薇 · 风格馆 自动化回归测试结果",
-    "RunAt":  "2026-12-22 00:35:55",
+    "RunAt":  "2026-12-22 00:43:31",
     "Total":  123,
     "Passed":  123,
     "Failed":  0,
@@ -236,9 +236,9 @@
                    },
                    {
                        "Group":  "命令行",
-                       "Name":  "-List 正常列出 73 套风格",
+                       "Name":  "-List 正常列出 77 套风格",
                        "Pass":  true,
-                       "Detail":  "exit=0 lines=74"
+                       "Detail":  "exit=0 lines=78"
                    },
                    {
                        "Group":  "命令行",
@@ -262,13 +262,13 @@
                        "Group":  "命令行",
                        "Name":  "-Doctor 自动识别程序目录内置壁纸库（下载解压即用）",
                        "Pass":  true,
-                       "Detail":  "exit=0 out=田曦薇 · 风格馆 v3.3.1 | PowerShell：5.1.26100.10248 / CLR 4.0.30319.42000 | 操作系统：Microsoft Windows NT 10.0.26300.0 | 当前是否管理员：是（当前终端已提权；通常双击启动时界面为普通权限） | 程序目录：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_bundled_app_25988 | 壁纸库路径：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_bundled_app_25988\\田曦薇壁纸库 | 壁纸库来源：程序内置（完整版） | 壁纸库状态：正常（1 套 / 1 张） | 主题文件：未找到主题文件 | 设置文件：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_bundled_app_25988\\appdata\\TianXiweiStyleGallery\\settings.json | 日志文件：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_bundled_app_25988\\appdata\\TianXiweiStyleGallery\\app.log |  err="
+                       "Detail":  "exit=0 out=田曦薇 · 风格馆 v3.3.1 | PowerShell：5.1.26100.10248 / CLR 4.0.30319.42000 | 操作系统：Microsoft Windows NT 10.0.26300.0 | 当前是否管理员：是（当前终端已提权；通常双击启动时界面为普通权限） | 程序目录：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_bundled_app_28728 | 壁纸库路径：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_bundled_app_28728\\田曦薇壁纸库 | 壁纸库来源：程序内置（完整版） | 壁纸库状态：正常（1 套 / 1 张） | 主题文件：未找到主题文件 | 设置文件：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_bundled_app_28728\\appdata\\TianXiweiStyleGallery\\settings.json | 日志文件：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_bundled_app_28728\\appdata\\TianXiweiStyleGallery\\app.log |  err="
                    },
                    {
                        "Group":  "命令行",
                        "Name":  "-ImportWallpaper 保存自定义壁纸库到隔离 settings.json",
                        "Pass":  true,
-                       "Detail":  "exit=0 saved=True out=已导入壁纸库：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_cli_import_25988\\lib err="
+                       "Detail":  "exit=0 saved=True out=已导入壁纸库：C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_cli_import_28728\\lib err="
                    },
                    {
                        "Group":  "命令行",
@@ -310,7 +310,7 @@
                        "Group":  "运行时",
                        "Name":  "空闲分片预热在 6s 内建完 135 张壁纸卡片",
                        "Pass":  true,
-                       "Detail":  "built=True cards=135 ms=1690"
+                       "Detail":  "built=True cards=135 ms=1722"
                    },
                    {
                        "Group":  "运行时",
@@ -418,7 +418,7 @@
                        "Group":  "运行时",
                        "Name":  "程序目录内置壁纸库优先于「图片」已知文件夹解析",
                        "Pass":  true,
-                       "Detail":  "got=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_bundled_resolve_18836\\田曦薇壁纸库 bundled=True"
+                       "Detail":  "got=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_bundled_resolve_14072\\田曦薇壁纸库 bundled=True"
                    },
                    {
                        "Group":  "运行时",
@@ -428,15 +428,15 @@
                    },
                    {
                        "Group":  "运行时",
-                       "Name":  "图标卡片 74 张（73 套 + Windows 默认）",
+                       "Name":  "图标卡片 78 张（77 套 + Windows 默认）",
                        "Pass":  true,
-                       "Detail":  "count=74"
+                       "Detail":  "count=78"
                    },
                    {
                        "Group":  "运行时",
-                       "Name":  "图标计数文案 显示 74 / 74 套",
+                       "Name":  "图标计数文案 显示 78 / 78 套",
                        "Pass":  true,
-                       "Detail":  "显示 74 / 74 套"
+                       "Detail":  "显示 78 / 78 套"
                    },
                    {
                        "Group":  "运行时",
@@ -448,13 +448,13 @@
                        "Group":  "运行时",
                        "Name":  "图标分类标签含 古风 5 / Windows 默认",
                        "Pass":  true,
-                       "Detail":  "全部 73|古风 5|新中式 6|杂志 9|复古 5|甜酷 10|清冷 5|元气 8|梦幻 11|红毯 8|日常 6|Windows 默认"
+                       "Detail":  "全部 77|古风 5|新中式 6|杂志 9|复古 5|甜酷 11|清冷 5|元气 9|梦幻 12|红毯 8|日常 7|Windows 默认"
                    },
                    {
                        "Group":  "运行时",
                        "Name":  "图标筛选 古风(01) → 5 套",
                        "Pass":  true,
-                       "Detail":  "vis=5 显示 5 / 74 套"
+                       "Detail":  "vis=5 显示 5 / 78 套"
                    },
                    {
                        "Group":  "运行时",
@@ -466,13 +466,13 @@
                        "Group":  "运行时",
                        "Name":  "图标搜索 古风 → 与 Hay 命中数一致（含扩展名/分类关键词）",
                        "Pass":  true,
-                       "Detail":  "vis=8 expect=8 显示 8 / 74 套"
+                       "Detail":  "vis=8 expect=8 显示 8 / 78 套"
                    },
                    {
                        "Group":  "运行时",
                        "Name":  "图标无结果 → 计数 0",
                        "Pass":  true,
-                       "Detail":  "显示 0 / 74 套"
+                       "Detail":  "显示 0 / 78 套"
                    },
                    {
                        "Group":  "运行时",
@@ -482,9 +482,9 @@
                    },
                    {
                        "Group":  "运行时",
-                       "Name":  "图标清空搜索 → 恢复 74 套且空状态隐藏",
+                       "Name":  "图标清空搜索 → 恢复 78 套且空状态隐藏",
                        "Pass":  true,
-                       "Detail":  "显示 74 / 74 套 emptyVis=False"
+                       "Detail":  "显示 78 / 78 套 emptyVis=False"
                    },
                    {
                        "Group":  "运行时",
@@ -496,7 +496,7 @@
                        "Group":  "运行时",
                        "Name":  "搜索框有内容时 Esc 先清空搜索且不关闭窗口",
                        "Pass":  true,
-                       "Detail":  "focus=True text=\u0027\u0027 count=显示 74 / 74 套"
+                       "Detail":  "focus=True text=\u0027\u0027 count=显示 78 / 78 套"
                    },
                    {
                        "Group":  "运行时",
@@ -664,19 +664,19 @@
                        "Group":  "运行时",
                        "Name":  "Write-AppLog 写入带时间戳/级别日志并折叠换行",
                        "Pass":  true,
-                       "Detail":  "[2026-12-22 00:35:53] [INFO] 运行时日志测试 / [2026-12-22 00:35:53] [ERROR] 多行 | 消息 /"
+                       "Detail":  "[2026-12-22 00:43:29] [INFO] 运行时日志测试 / [2026-12-22 00:43:29] [ERROR] 多行 | 消息 /"
                    },
                    {
                        "Group":  "运行时",
                        "Name":  "Save-LockWallState 自动建目录并写入状态（新路径）",
                        "Pass":  true,
-                       "Detail":  "exists=True lock=C:\\Test\\D001\\01.jpg updated=2026-12-22 00:35:53"
+                       "Detail":  "exists=True lock=C:\\Test\\D001\\01.jpg updated=2026-12-22 00:43:29"
                    },
                    {
                        "Group":  "运行时",
                        "Name":  "Open-InExplorer 对不存在目录安全返回 false",
                        "Pass":  true,
-                       "Detail":  "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\txw_missing_dir_18836"
+                       "Detail":  "C:\\Users\\ADMINI~1\\AppData\\Local\\Temp\\txw_missing_dir_14072"
                    },
                    {
                        "Group":  "运行时",
@@ -694,13 +694,13 @@
                        "Group":  "运行时",
                        "Name":  "壁纸库分享包 ZIP 解压/清单定位/Zip Slip 拦截",
                        "Pass":  true,
-                       "Detail":  "root=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_import_18836\\out\\田曦薇壁纸库 manifestRoot=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_import_18836\\out\\田曦薇壁纸库 blocked=True absBlocked=True"
+                       "Detail":  "root=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_import_14072\\out\\田曦薇壁纸库 manifestRoot=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_import_14072\\out\\田曦薇壁纸库 blocked=True absBlocked=True"
                    },
                    {
                        "Group":  "运行时",
                        "Name":  "壁纸库 ZIP 重复导入：旧库备份、新库就位并清理备份",
                        "Pass":  true,
-                       "Detail":  "root=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_import_18836\\out\\田曦薇壁纸库 oldGone=True newOk=True bak=0"
+                       "Detail":  "root=C:\\Users\\Administrator\\AppData\\Local\\Temp\\txw_test_import_14072\\out\\田曦薇壁纸库 oldGone=True newOk=True bak=0"
                    },
                    {
                        "Group":  "运行时",
@@ -730,7 +730,7 @@
                        "Group":  "运行时",
                        "Name":  "返回图标模式正常",
                        "Pass":  true,
-                       "Detail":  "显示 74 / 74 套"
+                       "Detail":  "显示 78 / 78 套"
                    },
                    {
                        "Group":  "运行时",

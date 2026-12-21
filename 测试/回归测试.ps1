@@ -92,9 +92,9 @@ try {
     $listOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $Main -List
     $listCode = $LASTEXITCODE
     $listArr = @($listOut)
-    Add-Item '命令行' '-List 正常列出 73 套风格' ($listCode -eq 0 -and $listArr.Count -ge 73 -and ([string]$listArr[0]) -match '73') ("exit=$listCode lines=$($listArr.Count)")
+    Add-Item '命令行' '-List 正常列出 77 套风格' ($listCode -eq 0 -and $listArr.Count -ge 77 -and ([string]$listArr[0]) -match '77') ("exit=$listCode lines=$($listArr.Count)")
 }
-catch { Add-Item '命令行' '-List 正常列出 73 套风格' $false $_.Exception.Message }
+catch { Add-Item '命令行' '-List 正常列出 77 套风格' $false $_.Exception.Message }
 
 # 第三轮：缺失壁纸库 + -WallpaperDir 覆盖时 -Snapshot 应正常输出（同时验证 -Snapshot 只读不提权路径）
 $missPng = Join-Path $env:TEMP ('txw_test_missinglib_' + $PID + '.png')
@@ -409,14 +409,14 @@ $form.Add_Shown({
         __T '状态与日志文件位于 LocalAppData\TianXiweiStyleGallery' ($script:WallStateFile -eq (Join-Path $expectData 'wall_state.json') -and $script:LogFile -eq (Join-Path $expectData 'app.log')) "$($script:WallStateFile) | $($script:LogFile)"
 
         # ---- 3.2 图标卡片 / 筛选 / 搜索 / 空状态 ----
-        __T '图标卡片 74 张（73 套 + Windows 默认）' ($script:CardPanels.Count -eq 74) "count=$($script:CardPanels.Count)"
-        __T '图标计数文案 显示 74 / 74 套' ($lblCount.Text -eq '显示 74 / 74 套') $lblCount.Text
+        __T '图标卡片 78 张（77 套 + Windows 默认）' ($script:CardPanels.Count -eq 78) "count=$($script:CardPanels.Count)"
+        __T '图标计数文案 显示 78 / 78 套' ($lblCount.Text -eq '显示 78 / 78 套') $lblCount.Text
         __T '图标分类标签 12 个' ($script:TabButtons.Count -eq 12) "count=$($script:TabButtons.Count)"
         $tabOk = (@($script:TabButtons | Where-Object { $_.Text -eq '古风 5' }).Count -eq 1) -and (@($script:TabButtons | Where-Object { $_.Text -eq 'Windows 默认' }).Count -eq 1)
         __T '图标分类标签含 古风 5 / Windows 默认' $tabOk (($script:TabButtons | ForEach-Object { $_.Text }) -join '|')
         $script:Filter = '01'; Update-Filter
         $vis = @($script:CardPanels | Where-Object { $_.Panel.Visible }).Count
-        __T '图标筛选 古风(01) → 5 套' ($vis -eq 5 -and $lblCount.Text -eq '显示 5 / 74 套') "vis=$vis $($lblCount.Text)"
+        __T '图标筛选 古风(01) → 5 套' ($vis -eq 5 -and $lblCount.Text -eq '显示 5 / 78 套') "vis=$vis $($lblCount.Text)"
         $script:Filter = 'default'; Update-Filter
         $vis = @($script:CardPanels | Where-Object { $_.Panel.Visible }).Count
         __T '图标筛选 Windows 默认 → 1 套' ($vis -eq 1) "vis=$vis"
@@ -425,13 +425,13 @@ $form.Add_Shown({
         $txtSearch.Text = '古风'; Update-Filter
         $vis = @($script:CardPanels | Where-Object { $_.Panel.Visible }).Count
         $expectHit = @($script:CardPanels | Where-Object { $_.Hay.Contains('古风') }).Count
-        __T '图标搜索 古风 → 与 Hay 命中数一致（含扩展名/分类关键词）' ($expectHit -ge 5 -and $vis -eq $expectHit -and $lblCount.Text -eq ('显示 ' + $expectHit + ' / 74 套')) "vis=$vis expect=$expectHit $($lblCount.Text)"
+        __T '图标搜索 古风 → 与 Hay 命中数一致（含扩展名/分类关键词）' ($expectHit -ge 5 -and $vis -eq $expectHit -and $lblCount.Text -eq ('显示 ' + $expectHit + ' / 78 套')) "vis=$vis expect=$expectHit $($lblCount.Text)"
         $txtSearch.Text = 'zzzzzz'; Update-Filter
-        __T '图标无结果 → 计数 0' ($lblCount.Text -eq '显示 0 / 74 套') $lblCount.Text
+        __T '图标无结果 → 计数 0' ($lblCount.Text -eq '显示 0 / 78 套') $lblCount.Text
         __T '图标无结果 → 空状态卡片显示且文案正确' ($emptyPanel.Visible -and $lblEmptyTitle.Text -eq '没有找到匹配的图标' -and $lblEmptyHint.Text -match '清空搜索') "visible=$($emptyPanel.Visible) title=$($lblEmptyTitle.Text)"
         $shot1 = __Shot (Join-Path $env:TXW_TEST_SHOT '空状态_图标.png')
         $txtSearch.Text = ''; Update-Filter
-        __T '图标清空搜索 → 恢复 74 套且空状态隐藏' ($lblCount.Text -eq '显示 74 / 74 套' -and -not $emptyPanel.Visible) "$($lblCount.Text) emptyVis=$($emptyPanel.Visible)"
+        __T '图标清空搜索 → 恢复 78 套且空状态隐藏' ($lblCount.Text -eq '显示 78 / 78 套' -and -not $emptyPanel.Visible) "$($lblCount.Text) emptyVis=$($emptyPanel.Visible)"
         Show-EmptyState '未找到壁纸库' '可直接导入下载的分享包 ZIP，或选择已解压的壁纸库文件夹' -LibraryActions
         $expectRoundKey = ('{0}x{1}r{2}' -f $emptyPanel.Width, $emptyPanel.Height, (Get-DpiPx 20))
         $libGuideOk = $btnEmptyImportZip.Visible -and $btnEmptyPickFolder.Visible -and ($emptyPanel.Height -eq (Get-DpiPx 160)) -and ([string]$emptyPanel.RoundKey -eq $expectRoundKey)
@@ -454,7 +454,7 @@ $form.Add_Shown({
             }
             [TxwKeyHelper]::RaiseKeyDown($form, [System.Windows.Forms.Keys]::Escape)
             [System.Windows.Forms.Application]::DoEvents()
-            $escOk = ($focusedBefore -and (-not $form.IsDisposed) -and $txtSearch.Text -eq '' -and $lblCount.Text -eq '显示 74 / 74 套')
+            $escOk = ($focusedBefore -and (-not $form.IsDisposed) -and $txtSearch.Text -eq '' -and $lblCount.Text -eq '显示 78 / 78 套')
             $escDetail = "focus=$focusedBefore text='$($txtSearch.Text)' count=$($lblCount.Text)"
         }
         catch { $escDetail = $_.Exception.Message }
@@ -692,7 +692,7 @@ $form.Add_Shown({
         __T '空状态_壁纸 截图成功' $shot2 (Join-Path $env:TXW_TEST_SHOT '空状态_壁纸.png')
         Set-Mode 'icons'
         [System.Windows.Forms.Application]::DoEvents()
-        __T '返回图标模式正常' ($script:Mode -eq 'icons' -and $content.Visible -and -not $wallPanel.Visible -and $lblCount.Text -eq '显示 74 / 74 套') "$($lblCount.Text)"
+        __T '返回图标模式正常' ($script:Mode -eq 'icons' -and $content.Visible -and -not $wallPanel.Visible -and $lblCount.Text -eq '显示 78 / 78 套') "$($lblCount.Text)"
         Set-Mode 'wall'
         [System.Windows.Forms.Application]::DoEvents()
         __T '再次切入壁纸模式正常' ($script:Mode -eq 'wall' -and $lblCount.Text -eq '显示 135 / 135 套 · 1349 张') "$($lblCount.Text)"

@@ -7,7 +7,7 @@
     <img src="https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011-0078D6?style=flat-square&logo=windows11&logoColor=white" alt="Platform: Windows 10 | 11" />
     <img src="https://img.shields.io/badge/PowerShell-5.1-5391FE?style=flat-square&logo=powershell&logoColor=white" alt="PowerShell 5.1" />
     <img src="https://img.shields.io/badge/Tests-123%20assertions-brightgreen?style=flat-square" alt="Tests: 123 assertions" />
-    <a href="../../releases/tag/v3.3.1"><img src="https://img.shields.io/badge/Release-v3.3.1-blue?style=flat-square" alt="Release: v3.3.1" /></a>
+    <a href="../../releases/tag/v3.3.2"><img src="https://img.shields.io/badge/Release-v3.3.2-blue?style=flat-square" alt="Release: v3.3.2" /></a>
   </p>
   <p>
     <a href="../../releases/latest"><strong>下载最新 Release</strong></a> ·
@@ -18,7 +18,7 @@
   </p>
 </div>
 
-> 面向 Windows 10/11 的桌面美化工具：在 **73 套图标风格**与 **135 套壁纸（1349 张）**之间快速切换，支持即时搜索、桌面/锁屏壁纸设置与一键恢复系统默认图标。**v3.3.0 起完整发行包内嵌壁纸库，下载解压后双击即用，无需再单独下载或导入壁纸库**；**v3.3.1 起自动体检 `Custom.theme`**，发现第三方美化工具写入的非标准 `.A`/`.W` 段会自动备份并修复（防止 explorer 在 DUI70/DirectUI 加载主题时崩溃）；界面以普通权限运行，仅在切换图标或设置锁屏时按需弹出 UAC，支持 PerMonitorV2 跨显示器 DPI 自动重建、应用内导入壁纸库、设置记忆与双击启动，资源全部本地读取，不覆盖系统图标文件、不联网。
+> 面向 Windows 10/11 的桌面美化工具：在 **77 套图标风格**与 **135 套壁纸（1349 张）**之间快速切换，支持即时搜索、桌面/锁屏壁纸设置与一键恢复系统默认图标。**v3.3.0 起完整发行包内嵌壁纸库，下载解压后双击即用，无需再单独下载或导入壁纸库**；**v3.3.1 起自动体检 `Custom.theme`**，发现第三方美化工具写入的非标准 `.A`/`.W` 段会自动备份并修复（防止 explorer 在 DUI70/DirectUI 加载主题时崩溃）；界面以普通权限运行，仅在切换图标或设置锁屏时按需弹出 UAC，支持 PerMonitorV2 跨显示器 DPI 自动重建、应用内导入壁纸库、设置记忆与双击启动，资源全部本地读取，不覆盖系统图标文件、不联网。
 
 ---
 
@@ -57,7 +57,7 @@
 
 ### 方式一：下载 Release（推荐）
 
-1. 打开 [Releases](../../releases/latest)，下载最新完整发行包 `TianXiwei-Style-Gallery-v3.3.1.zip`（已内嵌 `田曦薇壁纸库/`，135 套 / 1349 张壁纸，单个压缩包约 950 MB）。
+1. 打开 [Releases](../../releases/latest)，下载最新完整发行包 `TianXiwei-Style-Gallery-v3.3.2.zip`（已内嵌 `田曦薇壁纸库/`，135 套 / 1349 张壁纸，单个压缩包约 950 MB）。
 2. 解压到任意可写目录（例如 `D:\Tools\TianXiweiStyleGallery`）；请确保解压后的目录结构与压缩包一致，`Start-Gallery.cmd`、`图标风格切换器_v2.ps1` 与 `田曦薇壁纸库\` 位于同一层。
 3. **双击 `Start-Gallery.cmd`** 即可启动（自动定位主脚本并隐藏 PowerShell 控制台）；也可以右键 `图标风格切换器_v2.ps1` → **使用 PowerShell 运行**，或在终端执行：
 
@@ -99,7 +99,7 @@ cd vivian-tian-xiwei-style-gallery
 
 | 能力 | 说明 |
 | --- | --- |
-| 73 套图标风格 | 覆盖古风、新中式、杂志、复古、甜酷、清冷、元气、梦幻、红毯、日常 10 个分类；每套包含预览图与 9 类系统图标（回收站空/满、此电脑、用户文件、网络、控制面板、文件夹、C/D/E 盘） |
+| 77 套图标风格 | 覆盖古风、新中式、杂志、复古、甜酷、清冷、元气、梦幻、红毯、日常 10 个分类；每套包含预览图与 9 类系统图标（回收站空/满、此电脑、用户文件、网络、控制面板、文件夹、C/D/E 盘） |
 | 一键还原默认 | 置顶「Windows · 默认图标」卡片，随时恢复系统原版 `imageres.dll` 图标，不覆盖系统文件 |
 | 主题文件体检 | v3.3.1 起切换图标与启动时自动检查 `%LOCALAPPDATA%\Microsoft\Windows\Themes\Custom.theme`；被第三方美化工具写成非标准 `.A`/`.W` 段或乱码值时先备份再修复（原编码写回、报告缺失资源）；也可用 `-RepairTheme` 手动执行，`-Doctor` 输出体检结果 |
 | 135 套壁纸 / 1349 张 | 支持全部、横屏电脑、竖屏手机、全部高清、旧版精选 5 个分类标签，张数实时统计；**v3.3.0 完整发行包已内嵌壁纸库，解压后打开即用** |
@@ -167,7 +167,7 @@ cd vivian-tian-xiwei-style-gallery
 | `-SnapMode` | `icons` / `wall` | 启动时进入的模式，默认 `icons` | `-SnapMode wall` |
 | `-SnapFilter` | `ALL` / `D` / `P` / `HD` / `L` | 启动时选中的壁纸分类（配合壁纸模式或快照） | `-SnapMode wall -SnapFilter P` |
 | `-SnapSet` | 壁纸套 ID（如 `D001`） | 启动时预选指定壁纸套 | `-SnapMode wall -SnapSet D001` |
-| `-List` | — | 列出 73 套可用图标风格并退出 | `-List` |
+| `-List` | — | 列出 77 套可用图标风格并退出 | `-List` |
 | `-Apply` | 风格 ID / 名称 / `default` / `默认` | 命令行切换图标风格，执行后退出；`default` 还原 Windows 默认图标 | `-Apply 默认` |
 | `-Snapshot` | PNG 路径 | 导出界面预览图（只读、不提权、不读写设置，开发与文档用） | `-Snapshot .\preview.png -SnapMode wall` |
 | `-WallpaperDir` | 目录路径 | 指定壁纸库目录，覆盖默认已知文件夹与已保存路径 | `-WallpaperDir D:\Wallpapers\田曦薇壁纸库` |
@@ -217,7 +217,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\图标风格切换器
 | 壁纸状态 | `%LOCALAPPDATA%\TianXiweiStyleGallery\wall_state.json` | 记录最近一次锁屏来源；首次启动兼容读取旧版脚本目录 `wall_state.json` |
 | 提权结果 | `%LOCALAPPDATA%\TianXiweiStyleGallery\helper_result.json` | 锁屏辅助进程回传 `{ ok, action, message, at }`，供 GUI 读取错误原因；每次锁屏操作前清理旧文件 |
 | 运行日志 | `%LOCALAPPDATA%\TianXiweiStyleGallery\app.log` | 带时间戳与级别；超过 256KB 轮转为 `app.log.old` |
-| 图标风格清单 | `themes_v2.json` | 73 套风格 ID、名称、分类、预览图相对路径 |
+| 图标风格清单 | `themes_v2.json` | 77 套风格 ID、名称、分类、预览图相对路径 |
 | 图标包 | `packs\<ID>\` | 每套预览图 + 9 个 `.ico` 图标文件 |
 | 系统主题文件 | `%LOCALAPPDATA%\Microsoft\Windows\Themes\Custom.theme` | 由 Windows 维护；v3.3.1 起切换图标与启动时自动体检，含非标准 `.A`/`.W` 段或乱码值时先备份（`Custom.theme.bak-yyyyMMdd-HHmmss`）再修复；`-RepairTheme` 可手动执行 |
 
@@ -227,8 +227,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\图标风格切换器
 IconStyles/
 ├─ Start-Gallery.cmd          # 双击启动器（ASCII，自动定位 *_v2.ps1 并隐藏控制台）
 ├─ 图标风格切换器_v2.ps1     # 主程序（单文件 PowerShell 5.1 + WinForms）
-├─ themes_v2.json            # 73 套图标风格清单
-├─ packs/                    # 图标包资源（73 套 × 预览图与图标）
+├─ themes_v2.json            # 77 套图标风格清单
+├─ packs/                    # 图标包资源（77 套 × 预览图与图标）
 ├─ ui_icons/                 # app.ico / app.png / search.png
 ├─ default_preview.png       # 「Windows · 默认图标」卡片预览
 ├─ 预览图/                    # 界面预览图（由 -Snapshot 生成）
@@ -282,7 +282,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\测试\回归测
 | 分组 | 断言数 | 覆盖内容 |
 | --- | ---: | --- |
 | 静态检查 | 38 | UTF-8 BOM / LF / AST 语法、规范残留、懒加载与缓存机制、无硬编码用户目录、路径解析、内置壁纸库解析与来源标记、主题文件体检/修复函数与自动触发点、日志与状态迁移、普通权限 + 按需提权辅助、PerMonitorV2/防循环、settings 往返、ZIP 导入 / Zip Slip、帮助/诊断/双击启动脚本、CLI 校验等 |
-| 命令行 | 10 | `-List` 输出 73 套风格、缺失壁纸库 `-Snapshot`、非法 `-SnapFilter`、`-Doctor`（含壁纸库来源与主题文件体检）、程序目录内置壁纸库 `-Doctor` 自动识别、隔离 LocalAppData 下 `-ImportWallpaper` 写设置、`-RepairTheme` 清理 `.A`/`.W` 段与乱码值并备份 / 幂等 / 与 `-Doctor` 组合被拒绝、`-RegistryOnly` 未搭配 `-Apply` 被拒绝 |
+| 命令行 | 10 | `-List` 输出 77 套风格、缺失壁纸库 `-Snapshot`、非法 `-SnapFilter`、`-Doctor`（含壁纸库来源与主题文件体检）、程序目录内置壁纸库 `-Doctor` 自动识别、隔离 LocalAppData 下 `-ImportWallpaper` 写设置、`-RepairTheme` 清理 `.A`/`.W` 段与乱码值并备份 / 幂等 / 与 `-Doctor` 组合被拒绝、`-RegistryOnly` 未搭配 `-Apply` 被拒绝 |
 | 运行时 | 75 | 懒加载与预热、PerMonitorV2/DPI 缩放与窗口适配、底栏四入口不重叠、使用帮助、测试模式禁用设置、内置壁纸库优先于外部已知文件夹解析、筛选/搜索计数、空状态圆角与壁纸库导入按钮、预览缩放与 LRU、锁屏短名、字体/圆角缓存、settings 往返、ZIP 导入 / Zip Slip 拦截 / 绝对路径与盘符条目拦截 / 重复导入备份清理、模式往返、`Write-AppLog`、`Save-LockWallState`、Esc 清空搜索等（条件分支按环境执行） |
 
 - 最近结果：**Windows 5.1 + WinForms 实机回归 123 / 123 全部通过**（2026-12-21 22:51，Windows 11，单显示器 3840×2160 @150%，`DpiApi=permonitorv2`、启动 144 DPI；静态 38 + 命令行 10 + 运行时 75），详见 [测试/测试结果.json](测试/测试结果.json)。新增主题文件体检/修复函数、自动触发点、`-Doctor` 主题文件行与 `-RepairTheme` 清理/幂等/互斥断言。
@@ -294,9 +294,14 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File ".\测试\回归测
 
 ## 更新记录与 Release
 
-- 当前版本：**v3.3.1**（2026-12-21，主题文件体检与自动修复 · 修复第三方美化工具写坏 Custom.theme 导致的 DUI70 崩溃）；源码 `main` 另有 **Unreleased** 新增 3 套图标风格（70 → 73 套），将在下个 Release 打包发布。
+- 当前版本：**v3.3.2**（2026-12-22，扩充 7 套田曦薇图标风格 70 → 77 套）；完整发行包 `TianXiwei-Style-Gallery-v3.3.2.zip` 已内嵌壁纸库（135 套 / 1349 张），下载解压双击 `Start-Gallery.cmd` 即用。
 - 下载：[最新 Release](../../releases/latest) ｜ 完整记录：[CHANGELOG.md](CHANGELOG.md)
 - 版本规范：遵循语义化版本（SemVer）`vMAJOR.MINOR.PATCH`；v3.3.0 起 Release 提供**单个完整运行包**（已内嵌壁纸库）与源码归档，无需再分别下载壁纸库分享包；v1.0 独立壁纸库分享包保留在历史 Release。
+
+### v3.3.2 摘要
+
+- **图标风格扩充 70 → 77 套**：新增 7 套田曦薇图标风格，全部经联系表目检（本人、无水印、无多人照）：`T068_复古_港风豹纹`、`T069_甜酷_红裙夜拍`、`T070_日常_甜妹写真`、`T071_清新_花束白裙`、`T072_甜酷_粉发芭比`、`T073_元气_校服少女`、`T074_日常_灰调私服`。每套 9 枚同系列不同照片 + 角标，含 16–256 共 9 种尺寸 ICO 与 444×444 预览图。
+- **验证**：Windows 5.1 实机回归 **123 / 123 全部通过**（静态 38 + 命令行 10 + 运行时 75）；`-List` 输出 77 套、图标模式界面预览确认 78 张卡片正常显示。
 
 ### v3.3.1 摘要
 
