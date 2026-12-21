@@ -75,7 +75,8 @@ Add-Item '静态' '设置持久化 settings.json 并恢复窗口/模式/筛选/�
 Add-Item '静态' '应用内壁纸库导入支持 ZIP/文件夹/清单 JSON 且防 Zip Slip' ($src.Contains('function Expand-WallpaperArchive') -and $src.Contains('function Import-WallpaperInput') -and $src.Contains('function Get-WallpaperManifestRoot') -and $src.Contains('压缩包包含非法路径') -and $src.Contains('function Invoke-ImportZipDialog') -and $src.Contains('function Invoke-ImportFolderDialog') -and $src.Contains('-ImportWallpaper')) ''
 Add-Item '静态' '提权辅助进程通过 helper_result.json 回传结果并校验引号/换行' ($src.Contains('helper_result.json') -and $src.Contains('function Write-HelperResult') -and $src.Contains('参数 -SetLock 包含非法字符') -and $src.Contains('参数 -ImportWallpaper 包含非法字符')) ''
 Add-Item '静态' '底部增加使用帮助/导入壁纸库入口并含 Get-HelpText' ($src.Contains("`$lblHelp.Text = '使用帮助'") -and $src.Contains("`$lblImport.Text = '导入壁纸库'") -and $src.Contains('function Get-HelpText') -and $src.Contains('Ctrl+F')) ''
-Add-Item '静态' '提供 -Doctor 环境诊断并输出版本/壁纸库状态' ($src.Contains('if ($Doctor)') -and $src.Contains('壁纸库状态：') -and $src.Contains("`$script:AppVersion = '3.2.0'")) ''
+Add-Item '静态' '提供 -Doctor 环境诊断并输出版本/壁纸库状态/来源' ($src.Contains('if ($Doctor)') -and $src.Contains('壁纸库状态：') -and $src.Contains('壁纸库来源：') -and $src.Contains("`$script:AppVersion = '3.3.0'")) ''
+Add-Item '静态' '完整发行包内置壁纸库解析与来源标记（程序目录\田曦薇壁纸库）' ($src.Contains('function Get-BundledWallpaperLibDir') -and $src.Contains('function Test-WallpaperLibIsBundled') -and $src.Contains('$bundled = Get-BundledWallpaperLibDir') -and $src.Contains('if (Test-WallpaperLibRoot $bundled) { return $bundled }') -and $src.Contains('程序内置（完整版）')) ''
 $cmdPath = Join-Path $Root 'Start-Gallery.cmd'
 $cmdSrc = ''
 if (Test-Path -LiteralPath $cmdPath) { $cmdSrc = [System.IO.File]::ReadAllText($cmdPath) }
@@ -128,14 +129,47 @@ try {
 }
 catch { Add-Item '命令行' '非法 -SnapFilter 参数被拒绝且不启动 GUI' $false $_.Exception.Message }
 
-# v3.2.0 命令行：-Doctor 诊断
+# v3.2.0 命令行：-Doctor 诊断（v3.3.0 增加壁纸库来源）
 try {
     $docOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $Main -Doctor
     $docCode = $LASTEXITCODE
     $docText = @($docOut) -join "`n"
-    Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' ($docCode -eq 0 -and $docText -match '田曦薇 · 风格馆 v3\.2\.0' -and $docText -match '壁纸库状态' -and $docText -match '设置文件') ("exit=$docCode")
+    Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' ($docCode -eq 0 -and $docText -match '田曦薇 · 风格馆 v3\.3\.0' -and $docText -match '壁纸库状态' -and $docText -match '壁纸库来源' -and $docText -match '设置文件') ("exit=$docCode")
 }
 catch { Add-Item '命令行' '-Doctor 输出环境诊断并以 0 退出' $false $_.Exception.Message }
+
+# v3.3.0 命令行：程序目录带内置壁纸库时 -Doctor 自动识别且无需导入
+$bunBase = [System.IO.Path]::GetFullPath((Join-Path $env:TEMP ('txw_test_bundled_app_' + $PID)))
+try {
+    $bunLib = Join-Path $bunBase '田曦薇壁纸库'
+    $bunMeta = Join-Path $bunLib '00_总览'
+    [void](New-Item -ItemType Directory -Path $bunMeta -Force)
+    Copy-Item -LiteralPath $Main -Destination (Join-Path $bunBase '图标风格切换器_v2.ps1') -Force
+    Copy-Item -LiteralPath (Join-Path $Root 'themes_v2.json') -Destination (Join-Path $bunBase 'themes_v2.json') -Force
+    $miniManifest = '[{"id":"D001","cat":"D","cat_name":"横屏电脑壁纸","title":"测试壁纸","origin":"test","count":1,"max_w":1920,"max_h":1080,"dir":"横屏电脑壁纸/D001","cover_file":"01.jpg","files":["01.jpg"]}]'
+    [System.IO.File]::WriteAllText((Join-Path $bunMeta '壁纸库清单.json'), $miniManifest, (New-Object System.Text.UTF8Encoding($false)))
+    $bunAppData = Join-Path $bunBase 'appdata'
+    $psiBun = New-Object System.Diagnostics.ProcessStartInfo
+    $psiBun.FileName = 'powershell.exe'
+    $psiBun.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + (Join-Path $bunBase '图标风格切换器_v2.ps1') + '" -Doctor'
+    $psiBun.UseShellExecute = $false
+    $psiBun.RedirectStandardOutput = $true
+    $psiBun.RedirectStandardError = $true
+    $psiBun.EnvironmentVariables['LOCALAPPDATA'] = $bunAppData
+    try { [void]$psiBun.EnvironmentVariables.Remove('TXW_WALLPAPER_LIB') } catch { }
+    $procBun = [System.Diagnostics.Process]::Start($psiBun)
+    $bunOut = $procBun.StandardOutput.ReadToEnd()
+    $bunErr = $procBun.StandardError.ReadToEnd()
+    $procBun.WaitForExit()
+    $bunCode = $procBun.ExitCode
+    $bunWant = [System.IO.Path]::GetFullPath($bunLib)
+    $bunOk = ($bunCode -eq 0 -and $bunOut.Contains('壁纸库路径：' + $bunWant) -and $bunOut.Contains('壁纸库来源：程序内置（完整版）') -and $bunOut.Contains('1 套 / 1 张'))
+    Add-Item '命令行' '-Doctor 自动识别程序目录内置壁纸库（下载解压即用）' $bunOk ("exit=$bunCode out=$($bunOut -replace '\r?\n',' | ') err=$($bunErr.Trim())")
+}
+catch { Add-Item '命令行' '-Doctor 自动识别程序目录内置壁纸库（下载解压即用）' $false $_.Exception.Message }
+finally {
+    try { if ((Test-Path -LiteralPath $bunBase) -and ([System.IO.Path]::GetFileName($bunBase) -like 'txw_test_bundled_app_*')) { Remove-Item -LiteralPath $bunBase -Recurse -Force } } catch { }
+}
 
 # v3.2.0 命令行：-ImportWallpaper 指向本地壁纸库文件夹，在隔离的 LocalAppData 中写入 settings.json
 $impBase = Join-Path $env:TEMP ('txw_test_cli_import_' + $PID)
@@ -262,7 +296,7 @@ $form.Add_Shown({
         __T '底部素材声明入口可点击且与计数不重叠' ($lblNotice.Visible -and $lblNotice.Text -eq '素材声明' -and $lblCount.Left -ge $lblNotice.Right) "notice=$($lblNotice.Left)..$($lblNotice.Right) count=$($lblCount.Left)..$($lblCount.Right)"
         __T '底栏 使用帮助 / 导入壁纸库 / 素材声明 / 计数 依次排列且不重叠' ($lblHelp.Visible -and $lblHelp.Text -eq '使用帮助' -and $lblImport.Visible -and $lblImport.Text -eq '导入壁纸库' -and $lblNotice.Text -eq '素材声明' -and $status.Right -le $lblHelp.Left -and $lblHelp.Right -le $lblImport.Left -and $lblImport.Right -le $lblNotice.Left -and $lblNotice.Right -le $lblCount.Left) "status..$($status.Right) help=$($lblHelp.Left)..$($lblHelp.Right) import=$($lblImport.Left)..$($lblImport.Right) notice=$($lblNotice.Left)..$($lblNotice.Right) count=$($lblCount.Left)"
         $helpText = Get-HelpText
-        __T '使用帮助包含快捷键、壁纸库导入与下载说明' ($helpText -match 'Ctrl\+F' -and $helpText -match '导入壁纸库' -and $helpText -match 'releases/latest' -and $helpText -match '普通权限') ''
+        __T '使用帮助包含快捷键、内置壁纸库与下载说明' ($helpText -match 'Ctrl\+F' -and $helpText -match '导入壁纸库' -and $helpText -match '内置' -and $helpText -match 'releases/latest' -and $helpText -match '普通权限') ''
         __T '测试模式禁用真实用户设置读写' (-not $script:SettingsAllowed) "allowed=$($script:SettingsAllowed)"
         $stack = New-Object System.Collections.Stack
         $stack.Push($form)
@@ -275,6 +309,26 @@ $form.Add_Shown({
         __T '页内没有重复的「田曦薇」大标题' ($dupCnt -eq 0) "visibleLabels=$dupCnt"
         $expectLib = Join-Path ([Environment]::GetFolderPath('MyPictures')) '田曦薇壁纸库'
         __T '壁纸库默认解析到 图片\田曦薇壁纸库（已知文件夹）' ($WallpaperLib -eq $expectLib) $WallpaperLib
+        # v3.3.0：程序目录存在内置壁纸库时优先于外部已知文件夹解析，实现下载解压即用
+        $bunTmpRoot = [System.IO.Path]::GetFullPath((Join-Path $env:TEMP ('txw_test_bundled_resolve_' + $PID)))
+        $bunResolveOk = $false; $bunResolveDetail = ''
+        $oldRootForBundle = $Root
+        try {
+            $bm = Join-Path $bunTmpRoot '田曦薇壁纸库\00_总览'
+            [void](New-Item -ItemType Directory -Path $bm -Force)
+            [System.IO.File]::WriteAllText((Join-Path $bm '壁纸库清单.json'), '[]', (New-Object System.Text.UTF8Encoding($false)))
+            $script:Root = $bunTmpRoot
+            $gotBun = Resolve-WallpaperLib ''
+            $wantBun = [System.IO.Path]::GetFullPath((Join-Path $bunTmpRoot '田曦薇壁纸库'))
+            $bunResolveOk = ($gotBun -eq $wantBun -and (Test-WallpaperLibRoot $gotBun) -and (Test-WallpaperLibIsBundled $gotBun))
+            $bunResolveDetail = "got=$gotBun bundled=$(Test-WallpaperLibIsBundled $gotBun)"
+        }
+        catch { $bunResolveDetail = $_.Exception.Message }
+        finally {
+            $script:Root = $oldRootForBundle
+            try { if ((Test-Path -LiteralPath $bunTmpRoot) -and ([System.IO.Path]::GetFileName($bunTmpRoot) -like 'txw_test_bundled_resolve_*')) { Remove-Item -LiteralPath $bunTmpRoot -Recurse -Force } } catch { }
+        }
+        __T '程序目录内置壁纸库优先于「图片」已知文件夹解析' $bunResolveOk $bunResolveDetail
         $expectData = Join-Path $env:LOCALAPPDATA 'TianXiweiStyleGallery'
         __T '状态与日志文件位于 LocalAppData\TianXiweiStyleGallery' ($script:WallStateFile -eq (Join-Path $expectData 'wall_state.json') -and $script:LogFile -eq (Join-Path $expectData 'app.log')) "$($script:WallStateFile) | $($script:LogFile)"
 

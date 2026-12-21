@@ -13,14 +13,14 @@
 )
 
 $ErrorActionPreference = 'Stop'
-$script:AppVersion = '3.2.0'
+$script:AppVersion = '3.3.0'
 $Root = $PSScriptRoot
 $PacksRoot = Join-Path $Root 'packs'
 $ThemesFile = Join-Path $Root 'themes_v2.json'
 $script:DriveLetters = @('C', 'D', 'E')
 $script:ExplicitWallpaperDir = $WallpaperDir
 
-# 用户状态与日志放 LocalAppData（不污染程序目录）；壁纸库优先取「图片\田曦薇壁纸库」已知文件夹，可用环境变量、-WallpaperDir 或应用内保存的路径覆盖
+# 用户状态与日志放 LocalAppData（不污染程序目录）；壁纸库优先识别完整发行包内置的「程序目录\田曦薇壁纸库」，其次取「图片\田曦薇壁纸库」已知文件夹，可用环境变量、-WallpaperDir 或应用内保存的路径覆盖
 if ($env:LOCALAPPDATA) { $AppDataDir = Join-Path $env:LOCALAPPDATA 'TianXiweiStyleGallery' }
 elseif ($env:APPDATA) { $AppDataDir = Join-Path $env:APPDATA 'TianXiweiStyleGallery' }
 else { $AppDataDir = Join-Path $Root 'data' }
@@ -126,6 +126,15 @@ function Test-WallpaperLibRoot([string]$dir) {
     try { return (Test-Path -LiteralPath (Join-Path $dir '00_总览\壁纸库清单.json')) } catch { return $false }
 }
 
+function Get-BundledWallpaperLibDir {
+    return [System.IO.Path]::GetFullPath((Join-Path $Root '田曦薇壁纸库'))
+}
+
+function Test-WallpaperLibIsBundled([string]$dir) {
+    if (-not $dir) { return $false }
+    try { return ([System.IO.Path]::GetFullPath($dir) -ieq (Get-BundledWallpaperLibDir)) } catch { return $false }
+}
+
 function Get-WallpaperManifestRoot([string]$path) {
     if (-not $path) { return '' }
     try {
@@ -160,6 +169,8 @@ function Resolve-WallpaperLib([string]$explicit) {
         }
         catch { }
     }
+    $bundled = Get-BundledWallpaperLibDir
+    if (Test-WallpaperLibRoot $bundled) { return $bundled }
     $pics = ''
     try { $pics = [Environment]::GetFolderPath('MyPictures') } catch { }
     if ($pics) {
@@ -171,7 +182,7 @@ function Resolve-WallpaperLib([string]$explicit) {
         if (Test-WallpaperLibRoot $cand2) { return $cand2 }
     }
     if ($pics) { return (Join-Path $pics '田曦薇壁纸库') }
-    return (Join-Path $Root '田曦薇壁纸库')
+    return $bundled
 }
 $WallpaperLib = Resolve-WallpaperLib $WallpaperDir
 
@@ -489,10 +500,10 @@ function Get-HelpText {
         '',
         '【图标模式】点击任意图标卡片即可切换；切换时 Windows 会弹出管理员授权窗口，仅用于写入图标注册表，界面本身以普通权限运行。',
         '【壁纸模式】点击左侧壁纸卡片选择套图，右侧可切换同套图片并设为桌面 / 锁屏 / 同时设置。',
-        '【壁纸库】首次使用可点击底栏「导入壁纸库」选择下载的分享包 ZIP；壁纸库缺失时，空状态卡片还提供「选择已解压文件夹」。应用会自动解压到「图片\田曦薇壁纸库」并重新载入界面。',
+        '【壁纸库】完整发行包已内置壁纸库（程序目录\田曦薇壁纸库），解压后打开即可使用；如使用精简版或需更换素材，可点击底栏「导入壁纸库」选择分享包 ZIP 或已解压文件夹，应用会自动解压到「图片\田曦薇壁纸库」并重新载入界面。',
         '【快捷键】Ctrl+F 或 Ctrl+E 聚焦搜索；Esc 先清空搜索再关闭窗口；F5 随机推荐；壁纸模式下 ←/→ 切换同套图片。',
-        '【数据位置】设置与日志位于 %LOCALAPPDATA%\TianXiweiStyleGallery；壁纸库默认位于「图片\田曦薇壁纸库」。',
-        '【下载】最新应用与壁纸库分享包：' + $rel
+        '【数据位置】设置与日志位于 %LOCALAPPDATA%\TianXiweiStyleGallery；壁纸库优先使用程序内置完整版，其次使用「图片\田曦薇壁纸库」。',
+        '【下载】最新完整发行包（已内嵌壁纸库）：' + $rel
     ) -join "`n"
 }
 
@@ -534,6 +545,9 @@ if ($WallpaperDir -and $WallpaperDir -match '["\r\n]') { throw '参数 -Wallpape
 if ($Doctor) {
     $adminLabel = if ($isAdmin) { '是（当前终端已提权；通常双击启动时界面为普通权限）' } else { '否' }
     $libState = if (Test-WallpaperLibRoot $WallpaperLib) { '正常' } elseif (Test-Path -LiteralPath $WallpaperLib) { '目录存在但缺少 00_总览\壁纸库清单.json' } else { '未找到' }
+    $libSource = if (Test-WallpaperLibIsBundled $WallpaperLib) {
+        if (Test-WallpaperLibRoot $WallpaperLib) { '程序内置（完整版）' } else { '程序内置（未找到）' }
+    } elseif (Test-WallpaperLibRoot $WallpaperLib) { '外部或自定义路径' } else { '未找到' }
     $lines = @(
         ('田曦薇 · 风格馆 v' + $script:AppVersion),
         ('PowerShell：' + $PSVersionTable.PSVersion.ToString() + ' / CLR ' + [Environment]::Version.ToString()),
@@ -541,6 +555,7 @@ if ($Doctor) {
         ('当前是否管理员：' + $adminLabel),
         ('程序目录：' + $Root),
         ('壁纸库路径：' + $WallpaperLib),
+        ('壁纸库来源：' + $libSource),
         ('壁纸库状态：' + $libState + '（' + $script:WallSets.Count + ' 套 / ' + $script:WallTotalImages + ' 张）'),
         ('设置文件：' + $SettingsFile),
         ('日志文件：' + $LogFile)
